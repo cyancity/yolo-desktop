@@ -1,8 +1,9 @@
 {
   "schema": 1,
   "upstream": {
-    "repository": "https://github.com/HuhDept/WinRust.git",
-    "branch": "main",
+    "repository": "https://github.com/Lemxy/WinRust.git",
+    "branch": "v0.8.8",
+    "commit": "adf32f898f7d269e6633189e2aa55e084e3cdb23",
     "accepted_commits": [
       "e26f746",
       "9a67b9b",
@@ -12,12 +13,10 @@
       "0e1913a",
       "7fa20cc",
       "2d830e0",
-      "d710b78"
+      "d710b78",
+      "adf32f8"
     ],
-    "patch_commits": {
-      "21-upstream-stuck-win.patch": "d710b78",
-      "22-upstream-tray-owner.patch": "2d830e0"
-    }
+    "patch_commits": {}
   },
   "patches": {
     "core_candidates": [
@@ -26,8 +25,8 @@
       "13-pin-restore.patch",
       "18-tray-flicker.patch",
       "20-dock-system-controls.patch",
-      "21-upstream-stuck-win.patch",
-      "22-upstream-tray-owner.patch"
+      "28-capsule-liquid-glass-fix.patch",
+      "29-tray-bounds-dock-system-and-favorites.patch"
     ],
     "personal_mods": [
       "01-storage-theme.patch",
@@ -46,9 +45,9 @@
       "19-fullscreen-start-island.patch",
       "23-yolo-oxid-dock-gap.patch",
       "24-yolo-oxid-clock-compact.patch",
-      "25-player-process-tray.patch",
-      "26-player-process-tray-main.patch",
-      "27-tray-dedup-native-controls.patch"
+      "25-retire-cindy-and-local-paths.patch",
+      "26-player-process-tray-and-dedup.patch",
+      "27-native-system-controls.patch"
     ]
   },
   "rule": "core_candidates are reviewed for upstream PRs or a small bridge patch. personal_mods move to the yolo-layer and must not be replayed on every upstream rebase. A patch already present in upstream is skipped by Sync-Upstream.ps1."

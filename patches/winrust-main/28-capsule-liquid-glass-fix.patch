@@ -1,0 +1,599 @@
+diff --git a/plugins/topbar/src/anim.rs b/plugins/topbar/src/anim.rs
+index a972abe..2c2a890 100644
+--- a/plugins/topbar/src/anim.rs
++++ b/plugins/topbar/src/anim.rs
+@@ -88,7 +88,14 @@ pub(super) unsafe fn glow(dc: HDC, key: i32, on: bool, r: RECT, from: u32, to: u
+     let t = if tray { on as u8 as f32 } else { hv(key, on) };
+     let p = if tray && !on { 0.0 } else { press_t(key) };
+     if t > 0.01 || p > 0.0 {
+-        fill(dc, r, mix(mix(from, to, t), pal().accent, 0.5 * p), rad);
++        if liquid::active(dc) {
++            let tint = rgb(255, 255, 255);
++            let c = if p > 0.01 { mix(tint, pal().accent, 0.45 * p) } else { tint };
++            let a = (t * if style().light() { 0.24 } else { 0.16 } + p * 0.22).min(0.44);
++            glass_wash(dc, r, c, a, rad);
++        } else {
++            fill(dc, r, mix(mix(from, to, t), pal().accent, 0.5 * p), rad);
++        }
+     }
+ }
+ 
+diff --git a/plugins/topbar/src/dock_glass.rs b/plugins/topbar/src/dock_glass.rs
+index 3a54621..14342f8 100644
+--- a/plugins/topbar/src/dock_glass.rs
++++ b/plugins/topbar/src/dock_glass.rs
+@@ -106,6 +106,78 @@ fn edge(c: u32, d: f32, lower: bool, pad: f32) -> u32 {
+     u32::from_le_bytes(b)
+ }
+ 
++// Perimeter shading for GPU liquid glass: rust-glass already renders the physical inner
++// specular rim, so keep our perimeter polish subtle and theme-aware while applying clean
++// anti-aliased corner cutout and a soft floating shadow.
++fn edge_liquid(c: u32, d: f32, v: f32, pad: f32, light: bool) -> u32 {
++    if d < -1.5 {
++        return c;
++    }
++    let cover = (0.5 - d).clamp(0., 1.);
++    let fade = (1. - d.max(0.) / pad.max(1.)).clamp(0., 1.);
++    let falloff = fade * fade * (3.0 - 2.0 * fade) * fade;
++    let shadow_peak = if light {
++        8.0 + (38.0 - 8.0) * v
++    } else {
++        14.0 + (68.0 - 14.0) * v
++    };
++    let shadow = shadow_peak * falloff;
++    let shine_peak = if light {
++        0.26 + (0.10 - 0.26) * v
++    } else {
++        0.14 + (0.05 - 0.14) * v
++    };
++    let shine = (1.1 + d).clamp(0., 1.) * shine_peak;
++    let mut b = c.to_le_bytes();
++    let a = b[3] as f32;
++    for ch in &mut b[..3] {
++        *ch = ((*ch as f32 * (1. - shine) + a * shine) * cover) as u8;
++    }
++    b[3] = (a * cover + shadow * (1. - cover)) as u8;
++    u32::from_le_bytes(b)
++}
++
++pub(super) fn ends_liquid(px: &mut [u32], w: usize, h: usize, pad: usize, light: bool) {
++    if h < 2 || w < h || px.len() != w * h || h <= 2 * pad {
++        return;
++    }
++    let cap = h.div_ceil(2);
++    let body_h = (h - 2 * pad).max(1) as f32;
++    for (y, row) in px.chunks_exact_mut(w).enumerate() {
++        let ny = ((y as f32 + 0.5 - pad as f32) / body_h).clamp(0.0, 1.0);
++        let v = ny * ny * (3.0 - 2.0 * ny);
++        let dist = |x: usize| {
++            distance(
++                x as f32 + 0.5,
++                y as f32 + 0.5,
++                w as f32,
++                h as f32,
++                pad as f32,
++            )
++        };
++        let d = dist(cap);
++        if d >= -1.5 && w > 2 * cap {
++            let middle = &mut row[cap..w - cap];
++            if d >= 0.5 {
++                middle.fill(edge_liquid(0, d, v, pad as f32, light));
++            } else {
++                for p in middle {
++                    *p = edge_liquid(*p, d, v, pad as f32, light);
++                }
++            }
++        }
++        for x in 0..cap {
++            let d = dist(x);
++            if d < -1.5 {
++                break;
++            }
++            for i in [x, w - 1 - x] {
++                row[i] = edge_liquid(row[i], d, v, pad as f32, light);
++            }
++        }
++    }
++}
++
+ pub(super) fn ends(px: &mut [u32], w: usize, h: usize, pad: usize) {
+     if h < 2 || w < h || px.len() != w * h || h <= 2 * pad {
+         return;
+@@ -213,6 +285,77 @@ pub(super) unsafe fn measure() -> bool {
+     CONTENT.replace(w) != w
+ }
+ 
++#[test]
++fn liquid_capsule_edge_stays_premultiplied_and_clean_in_light_and_dark() {
++    for light in [true, false] {
++        let mut px = vec![0xFF28_2C34u32; 160 * 56];
++        ends_liquid(&mut px, 160, 56, 8, light);
++        assert_eq!(px[0], 0);
++        // Interior pixels stay untouched so refraction is never veiled.
++        assert_eq!(px[28 * 160 + 80], 0xFF28_2C34);
++        // Soft downward floating shadow exists outside the pill.
++        assert!(px[52 * 160 + 80] >> 24 > 0);
++        assert!(px[52 * 160 + 80] >> 24 > px[3 * 160 + 80] >> 24);
++        for row in px.chunks_exact(160) {
++            assert!(row.iter().eq(row.iter().rev()));
++            for &p in row {
++                let b = p.to_le_bytes();
++                assert!(b[0] <= b[3] && b[1] <= b[3] && b[2] <= b[3], "non-premultiplied {p:#x}");
++            }
++        }
++        if !light {
++            // Top rim pixel in dark mode must not blow out into a chalky white halo.
++            let rim_top = px[8 * 160 + 80].to_le_bytes();
++            assert!(rim_top[0] < 120 && rim_top[1] < 120 && rim_top[2] < 120, "dark rim too bright: {rim_top:?}");
++        }
++    }
++}
++
++#[test]
++fn liquid_capsule_shadow_transitions_smoothly_across_midline() {
++    for (w, h, pad) in [(160usize, 56usize, 8usize), (240, 84, 12), (320, 112, 16)] {
++        let cap = h.div_ceil(2);
++        for light in [true, false] {
++            let mut px = vec![0xFF28_2C34u32; w * h];
++            ends_liquid(&mut px, w, h, pad, light);
++            // Bottom floating shadow must remain stronger than top ambient shadow.
++            let top_a = px[(pad / 2) * w + w / 2] >> 24;
++            let bot_a = px[(h - 1 - pad / 2) * w + w / 2] >> 24;
++            assert!(bot_a > top_a, "bottom shadow {bot_a} <= top shadow {top_a}");
++            for row in px.chunks_exact(w) {
++                assert!(row.iter().eq(row.iter().rev()), "row not symmetric");
++                for &p in row {
++                    let b = p.to_le_bytes();
++                    assert!(b[0] <= b[3] && b[1] <= b[3] && b[2] <= b[3], "non-premultiplied {p:#x}");
++                }
++            }
++            // Around the vertical midline on both left and right rounded arcs, adjacent rows
++            // in the outer shadow region must transition smoothly without a step seam.
++            let mid = h / 2;
++            let y_lo = mid.saturating_sub(3).max(1);
++            let y_hi = (mid + 3).min(h - 1);
++            let mut checked = 0usize;
++            for x in (0..cap).chain(w - cap..w) {
++                for y in y_lo..=y_hi {
++                    let d_prev = distance(x as f32 + 0.5, (y - 1) as f32 + 0.5, w as f32, h as f32, pad as f32);
++                    let d_curr = distance(x as f32 + 0.5, y as f32 + 0.5, w as f32, h as f32, pad as f32);
++                    if d_prev >= 0.5 && d_curr >= 0.5 {
++                        let a_prev = (px[(y - 1) * w + x] >> 24) as i32;
++                        let a_curr = (px[y * w + x] >> 24) as i32;
++                        let diff = (a_curr - a_prev).abs();
++                        assert!(
++                            diff <= 3,
++                            "vertical seam at ({x},{y}) for {w}x{h} pad={pad} light={light}: {a_prev} -> {a_curr} (diff={diff})"
++                        );
++                        checked += 1;
++                    }
++                }
++            }
++            assert!(checked > 0, "expected shadow pixels around rounded-cap midline");
++        }
++    }
++}
++
+ #[test]
+ fn dock_grows_one_slot_at_a_time() {
+     assert_eq!(fit(2560, 360, 14, 40, 4), 972);
+diff --git a/plugins/topbar/src/dock_scene.rs b/plugins/topbar/src/dock_scene.rs
+index 4593b16..6c622c3 100644
+--- a/plugins/topbar/src/dock_scene.rs
++++ b/plugins/topbar/src/dock_scene.rs
+@@ -8,7 +8,7 @@ pub(super) const RESCALE: usize = 47;
+ thread_local! {
+     static QUEUED: Cell<bool> = const {Cell::new(false)};
+     static LAST: Cell<u64> = const {Cell::new(0)};
+-    static UNDER: Cell<[isize; 5]> = const {Cell::new([0; 5])};
++    static UNDER: Cell<[isize; 7]> = const {Cell::new([0; 7])};
+ }
+ 
+ 
+@@ -70,16 +70,19 @@ pub(super) unsafe fn check_under(bar:HWND) {
+     }
+ }
+ 
+-unsafe fn under_windows(bar: HWND)->Option<[isize;5]> {
++unsafe fn under_windows(bar: HWND)->Option<[isize;7]> {
+     let mut r=RECT::default();
+     if GetWindowRect(bar,&mut r)==0 {return None}
+     let y=if at_top(){r.bottom+1}else{r.top-1};
+-    let mut sample=[0isize;5];
+-    for (i,k) in sample.iter_mut().enumerate() {
++    let mid_y=(r.top+r.bottom)/2;
++    let mut sample=[0isize;7];
++    for (i,k) in sample[..5].iter_mut().enumerate() {
+         let x=r.left+(r.right-r.left)*(2*i as i32+1)/10;
+         let h=WindowFromPoint(POINT{x,y});
+         *k=GetAncestor(h,GA_ROOT) as isize;
+     }
++    sample[5]=GetAncestor(WindowFromPoint(POINT{x:r.left-1,y:mid_y}),GA_ROOT) as isize;
++    sample[6]=GetAncestor(WindowFromPoint(POINT{x:r.right+1,y:mid_y}),GA_ROOT) as isize;
+     Some(sample)
+ }
+ 
+diff --git a/plugins/topbar/src/liquid.rs b/plugins/topbar/src/liquid.rs
+index 2cf3311..337b5f4 100644
+--- a/plugins/topbar/src/liquid.rs
++++ b/plugins/topbar/src/liquid.rs
+@@ -140,7 +140,27 @@ impl App for Scene {
+         // the shape is switched off (the window is exactly the shape: a shadow or a spill would be cut off square).
+         let k = self.clarity.clamp(0.0, 1.0);
+         let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
+-        let mut m = if matches!(self.mat, Mat::Bar | Mat::Capsule) {
++        let mut m = if self.mat == Mat::Capsule {
++            // Tuned for a floating liquid-glass capsule: clear enough to see light and dark
++            // wallpapers/windows through with crisp edge refraction and readable icons/text.
++            let t = (0.35 + 0.65 * k).clamp(0.0, 1.0);
++            Material {
++                refraction: mix(19.0, 26.0, t),
++                depth: mix(14.0, 18.0, t),
++                outer_refraction: mix(3.5, 4.5, t),
++                dispersion: mix(0.12, 0.20, t),
++                blur: mix(3.2, 0.7, t),
++                light_range: (mix(0.54, 0.34, t), 1.0),
++                dark_range: (mix(0.05, 0.03, t), mix(0.68, 0.88, t)),
++                saturation: mix(1.38, 1.28, t),
++                rim: if self.light { mix(0.88, 0.96, t) } else { mix(0.82, 0.92, t) },
++                rim_base: if self.light { 0.44 } else { 0.34 },
++                dark_edge: if self.light { 0.08 } else { 0.18 },
++                inner_glow: if self.light { mix(0.24, 0.20, t) } else { mix(0.16, 0.14, t) },
++                inner_shadow: if self.light { 0.025 } else { mix(0.06, 0.08, t) },
++                ..Material::REGULAR
++            }
++        } else if self.mat == Mat::Bar {
+             let (r, c, t) = (Material::REGULAR, Material::CLEAR, k * 0.85);
+             Material {
+                 refraction: mix(r.refraction, c.refraction, t),
+@@ -537,10 +557,60 @@ fn cut(px: &mut [u32], w: i32, h: i32, radius: i32) -> Vec<(i32, i32)> {
+     spans
+ }
+ 
++fn job_shape(capsule: bool, w: i32, h: i32, pad: i32, margin: i32, radius: i32, f: i32) -> [f32; 5] {
++    let k = 1.0 / f.max(1) as f32;
++    if capsule {
++        crate::dock_glass::shape(w, h, pad, margin).map(|v| v * k)
++    } else {
++        [margin as f32 * k, margin as f32 * k, w as f32 * k, h as f32 * k, radius as f32 * k]
++    }
++}
++
++/// Cuts and averages the backdrop for the GPU scene, clamping screen edges so refraction and blur
++/// near the bottom/top of the display never pull solid black void into the glass.
++fn crop_backdrop(cap_px: &[u32], cw: i32, ch: i32, ox: i32, oy: i32, lw: i32, lh: i32, f: i32) -> Vec<u8> {
++    let mut bg = vec![0u8; (lw * lh * 4) as usize];
++    if cw <= 0 || ch <= 0 || cap_px.len() < (cw * ch) as usize {
++        for chunk in bg.chunks_exact_mut(4) {
++            chunk[3] = 255;
++        }
++        return bg;
++    }
++    let f = f.max(1);
++    for ly in 0..lh {
++        for lx in 0..lw {
++            let (mut r, mut g, mut b, mut n) = (0u32, 0u32, 0u32, 0u32);
++            for dy in 0..f {
++                let sy = (oy + ly * f + dy).clamp(0, ch - 1);
++                for dx in 0..f {
++                    let sx = (ox + lx * f + dx).clamp(0, cw - 1);
++                    let p = cap_px[(sy * cw + sx) as usize];
++                    r += p >> 16 & 255;
++                    g += p >> 8 & 255;
++                    b += p & 255;
++                    n += 1;
++                }
++            }
++            let o = ((ly * lw + lx) * 4) as usize;
++            if n > 0 {
++                bg[o] = (r / n) as u8;
++                bg[o + 1] = (g / n) as u8;
++                bg[o + 2] = (b / n) as u8;
++            }
++            bg[o + 3] = 255;
++        }
++    }
++    bg
++}
++
+ /// Fills the frame of a surface (`bits`: `w` x `h` BGRA pixels) with its glass: the whole client area is one shape
+ /// with corners of `radius` px. `live`: the surface stays on screen (the dock), so its screen copy spans the screen's
+ /// width (the dock's width changes) and is taken again after `refresh`.
+ pub(crate) unsafe fn base(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i32, mat: Mat, live: bool) {
++    base_pad(hwnd, bits, w, h, radius, crate::shadow_pad(), mat, live);
++}
++
++unsafe fn base_pad(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i32, pad: i32, mat: Mat, live: bool) {
+     if bits.is_null() || w <= 0 || h <= 0 {
+         return;
+     }
+@@ -606,46 +676,13 @@ pub(crate) unsafe fn base(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i3
+             let (lw, lh) = ((sw + f - 1) / f, (sh + f - 1) / f);
+             let mut glass = None;
+             if use_gpu {
+-                // the backdrop of the scene, cut from the copy and averaged down (black where it runs off the screen)
++                // the backdrop of the scene, cut from the copy with edge clamping
+                 let (cw, ch) = (e.cap.right - e.cap.left, e.cap.bottom - e.cap.top);
+                 let (ox, oy) = (scene.left - e.cap.left, scene.top - e.cap.top);
+-                let mut bg = vec![0u8; (lw * lh * 4) as usize];
+-                for ly in 0..lh {
+-                    for lx in 0..lw {
+-                        let (mut r, mut g, mut b, mut n) = (0u32, 0u32, 0u32, 0u32);
+-                        for dy in 0..f {
+-                            let sy = oy + ly * f + dy;
+-                            if sy < 0 || sy >= ch {
+-                                continue;
+-                            }
+-                            for dx in 0..f {
+-                                let sx = ox + lx * f + dx;
+-                                if sx < 0 || sx >= cw {
+-                                    continue;
+-                                }
+-                                let p = e.cap_px[(sy * cw + sx) as usize];
+-                                r += p >> 16 & 255;
+-                                g += p >> 8 & 255;
+-                                b += p & 255;
+-                                n += 1;
+-                            }
+-                        }
+-                        let o = ((ly * lw + lx) * 4) as usize;
+-                        if n > 0 {
+-                            bg[o] = (r / n) as u8;
+-                            bg[o + 1] = (g / n) as u8;
+-                            bg[o + 2] = (b / n) as u8;
+-                        }
+-                        bg[o + 3] = 255;
+-                    }
+-                }
++                let bg = crop_backdrop(&e.cap_px, cw, ch, ox, oy, lw, lh, f);
+                 let k = 1.0 / f as f32;
+                 let (reply, got) = sync_channel(1);
+-                let shape = if capsule {
+-                    crate::dock_glass::shape(w, h, crate::shadow_pad(), m)
+-                } else {
+-                    [m as f32 * k, m as f32 * k, w as f32 * k, h as f32 * k, radius as f32 * k]
+-                };
++                let shape = job_shape(capsule, w, h, pad, m, radius, f);
+                 let job = Job { w: lw as u32, h: lh as u32, ppp: crate::SCALE.get().max(0.5) * k, bg, shape, mat, tint: cfg.tint as f32 / 100.0, clarity: cfg.clarity as f32 / 100.0, light };
+                 let sent = match TX.get().and_then(|t| t.lock().ok()) {
+                     Some(t) => match t.try_send((job, reply)) {
+@@ -712,11 +749,20 @@ pub(crate) unsafe fn capsule(hwnd: HWND, bits: *mut u32, w: i32, h: i32) -> bool
+     warm();
+     if !ready() { return false; }
+     home(Some((crate::bar_x_w().0, crate::bar_top())));
+-    base(hwnd, bits, w, h, h / 2, Mat::Capsule, true);
++    base_pad(hwnd, bits, w, h, h / 2, crate::shadow_pad(), Mat::Capsule, true);
+     home(None);
+     CACHE.with_borrow(|c| c.get(&(hwnd as isize)).is_some_and(|e| e.key.gpu && e.key.mat == Mat::Capsule as u8))
+ }
+ 
++/// Renders the floating tray palette with the same liquid glass material as the Dock.
++pub(crate) unsafe fn palette(hwnd: HWND, bits: *mut u32, w: i32, h: i32, pad: i32) -> bool {
++    if bits.is_null() || w < h || h <= 2 * pad { return false; }
++    warm();
++    if !ready() { return false; }
++    base_pad(hwnd, bits, w, h, h / 2, pad, Mat::Capsule, false);
++    CACHE.with_borrow(|c| c.get(&(hwnd as isize)).is_some_and(|e| e.key.gpu && e.key.mat == Mat::Capsule as u8))
++}
++
+ /// The alpha of a frame painted over `base` put right (see `present`, which also shows it): for a window that shows
+ /// its frame itself (the dock's notch, which adds its feet and fades).
+ pub(crate) unsafe fn finish(hwnd: HWND, bits: *mut u32, w: i32, h: i32) {
+@@ -755,7 +801,9 @@ pub(crate) unsafe fn present(hwnd: HWND, dc: HDC, bits: *mut u32, w: i32, h: i32
+     finish(hwnd, bits, w, h);
+     let frame = std::slice::from_raw_parts_mut(bits, (w * h) as usize);
+     if hwnd == crate::BAR.load(Relaxed) as HWND && crate::dock_glass::selected() {
+-        crate::dock_glass::ends(frame, w as usize, h as usize, crate::shadow_pad() as usize);
++        crate::dock_glass::ends_liquid(frame, w as usize, h as usize, crate::shadow_pad() as usize, crate::style().light());
++    } else if hwnd == crate::menubar::window() && !hwnd.is_null() && crate::dock_glass::selected() {
++        crate::dock_glass::ends_liquid(frame, w as usize, h as usize, crate::menubar::inset() as usize, crate::style().light());
+     }
+     if let Some(file) = PICTURE.get() {
+         picture(file, frame, w, h);
+@@ -950,6 +998,11 @@ pub(crate) fn frame(dc: HDC, bits: *mut u32, w: i32, h: i32) -> Frame {
+     Frame
+ }
+ 
++pub(crate) fn active(dc: HDC) -> bool {
++    let (fdc, bits, _, _) = FRAME.get();
++    fdc == dc as isize && !bits.is_null()
++}
++
+ impl Drop for Frame {
+     fn drop(&mut self) {
+         FRAME.set((0, null_mut(), 0, 0));
+@@ -1077,4 +1130,31 @@ mod tests {
+         }
+         forget(hwnd);
+     }
++
++    #[test]
++    fn capsule_shape_scales_consistently_with_downsample() {
++        for (scale, w, h, pad, margin) in [(1.0f32, 640, 64, 8, 28), (1.5, 960, 96, 12, 42), (2.0, 1280, 128, 16, 56)] {
++            let s1 = job_shape(true, w, h, pad, margin, h / 2, 1);
++            let s2 = job_shape(true, w, h, pad, margin, h / 2, 2);
++            let ppp1 = scale;
++            let ppp2 = scale * 0.5;
++            for i in 0..5 {
++                let logical1 = s1[i] / ppp1;
++                let logical2 = s2[i] / ppp2;
++                assert!((logical1 - logical2).abs() < 1e-4, "component {i}: {logical1} vs {logical2}");
++            }
++        }
++    }
++
++    #[test]
++    fn backdrop_crop_clamps_screen_edges_without_black_bleed() {
++        // 4x2 sky-blue capture (BGRA: R=0x66, G=0xAA, B=0xEE); scene extends 2 px below screen bottom.
++        let cap = vec![0xFF66_AAEEu32; 4 * 2];
++        let bg = crop_backdrop(&cap, 4, 2, 0, 0, 4, 4, 1);
++        assert_eq!(bg.len(), 4 * 4 * 4);
++        for row in 0..4 {
++            let o = row * 4 * 4;
++            assert_eq!(&bg[o..o + 4], &[0x66, 0xAA, 0xEE, 0xFF], "row {row} must clamp edge color");
++        }
++    }
+ }
+diff --git a/plugins/topbar/src/main.rs b/plugins/topbar/src/main.rs
+index 9a61921..5c07cee 100644
+--- a/plugins/topbar/src/main.rs
++++ b/plugins/topbar/src/main.rs
+@@ -733,7 +733,10 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
+         DEV_I => native_system_panel("ms-settings:bluetooth", left),
+         CLOCK | BELL if left => fly::toggle_click(fly::Kind::Cal), // the notifications are under the calendar
+         CLOCK => clock_menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), CLOCK)), // right click: date and time and notifications (#126)
+-        SHOWDESK if left => winrust_common::desktop::toggle(),
++        SHOWDESK if left => {
++            winrust_common::desktop::toggle();
++            dock_scene::changed(BAR.load(Relaxed) as HWND);
++        }
+         POW_R | POW_S | POW_H if left => power_click(h),
+         POW_R => restart_menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), POW_R)),
+         KEYB if left => fly::touch_keyboard(),
+diff --git a/plugins/topbar/src/menubar.rs b/plugins/topbar/src/menubar.rs
+index 5cd6c0c..210a6b4 100644
+--- a/plugins/topbar/src/menubar.rs
++++ b/plugins/topbar/src/menubar.rs
+@@ -78,7 +78,7 @@ unsafe fn draw_more(dc:HDC,cx:i32,mid:i32,active:bool,hover:f32) {
+     if active {
+         fill(dc,circle(cx,r),ink,r*2);
+     } else if hover>0.01 {
+-        fill(dc,circle(cx,r),mix(pal().bg,ink,0.105*hover),r*2);
++        glass_wash(dc,circle(cx,r),ink,0.12*hover,r*2);
+     }
+     let dot=sc(2).max(1);
+     for x in [cx-sc(6),cx,cx+sc(6)] {
+@@ -90,17 +90,17 @@ pub(super) fn inset()->i32 {sc(5)}
+ pub(super) unsafe fn draw_drawer(dc: HDC, l: &Layout, mid: i32, hot: i32) {
+ 
+     let x = l.apps.0 - sc(6);
+-    fill(
+-        dc,
+-        RECT {
+-            left: x,
+-            right: x + sc(1),
+-            top: mid - sc(11),
+-            bottom: mid + sc(11),
+-        },
+-        mix(pal().bg, pal().text, 0.36),
+-        0,
+-    );
++    let div_rect = RECT {
++        left: x,
++        right: x + sc(1),
++        top: mid - sc(11),
++        bottom: mid + sc(11),
++    };
++    if liquid::active(dc) {
++        glass_wash(dc, div_rect, pal().text, 0.24, 0);
++    } else {
++        fill(dc, div_rect, mix(pal().bg, pal().text, 0.36), 0);
++    }
+     favorites::paint(dc,l,mid,hot);
+     let cx = l.apps.1 - button_width()/2;
+     draw_more(dc,cx,mid,visible(),ease(hv(POCKET, hot == POCKET)));
+diff --git a/plugins/topbar/src/paint.rs b/plugins/topbar/src/paint.rs
+index 99dbf7b..c7384ff 100644
+--- a/plugins/topbar/src/paint.rs
++++ b/plugins/topbar/src/paint.rs
+@@ -68,6 +68,20 @@ pub(super) unsafe fn fill(dc: HDC, r: RECT, c: u32, rad: i32) {
+     GdipDeleteGraphics(g);
+ }
+ 
++/// Blends a translucent wash directly into the glass DIB when on a liquid frame,
++/// or falls back to a mixed solid fill on non-liquid surfaces.
++pub(super) unsafe fn glass_wash(dc: HDC, r: RECT, c: u32, a: f32, rad: i32) {
++    let rad = if style().square() { 0 } else { rad };
++    let (w, h) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
++    if w <= 0.0 || h <= 0.0 || a <= 0.003 {
++        return;
++    }
++    if liquid::fill(dc, r.left as f32, r.top as f32, w, h, rad.max(0) as f32 / 2.0, c, a.clamp(0.0, 1.0)) {
++        return;
++    }
++    fill(dc, r, mix(pal().bg, c, a.clamp(0.0, 1.0)), rad);
++}
++
+ /// Bars lit at time `ms` while charging: 0, 1 … 4, over again.
+ pub(super) fn charge_bars(ms: u64) -> i32 {
+     (ms / CHARGE_STEP_MS % (CHARGE_BARS as u64 + 1)) as i32
+@@ -597,8 +611,8 @@ pub(super) unsafe fn paint(hwnd: HWND) {
+     if (style().glass() || dock_glass::enabled()) && !bits.is_null() {
+         std::slice::from_raw_parts_mut(bits, (cr.right * h) as usize).fill(0);
+     }
+-    let _frame = style().glass().then(|| liquid::frame(dc, bits, cr.right, h));
+     let capsule = dock_glass::enabled() && liquid::capsule(hwnd, bits, cr.right, h);
++    let _frame = (capsule || style().glass()).then(|| liquid::frame(dc, bits, cr.right, h));
+     let bg = if capsule {
+         Vec::new()
+     } else if style().glass() {
+@@ -668,14 +682,28 @@ pub(super) unsafe fn paint(hwnd: HWND) {
+             let act = b.wins.contains(&fg);
+             let att = !act && flash_phase() && flashing_in(&b.wins); // flashing: blinks until it is activated (#129)
+             let (th, ta, tp) = (if lifted { 1.0 } else { hv(i as i32, hot == i as i32) }, hv(2000 + i as i32, act), press_t(i as i32));
+-            if th > 0.01 || ta > 0.01 || tp > 0.0 {
+-                let base = if labeled { mix(pal().bg, pal().text, 0.05) } else { pal().bg };
+-                fill(dc, r, mix(mix(mix(base, pal().hover, th), active_bg, ta), pal().accent, 0.5 * tp), sc(8));
+-            } else if labeled {
+-                fill(dc, r, mix(pal().bg, pal().text, 0.05), sc(8));
+-            }
+-            if att {
+-                fill(dc, r, mix(pal().bg, pal().accent, 0.4), sc(8));
++            if liquid::active(dc) {
++                let wash = rgb(255, 255, 255);
++                let a = (if labeled { 0.08 } else { 0.0 } + ta * if style().light() { 0.24 } else { 0.16 } + th * if style().light() { 0.20 } else { 0.12 }).min(0.42);
++                if a > 0.005 {
++                    glass_wash(dc, r, if ta > 0.5 { mix(wash, pal().accent, 0.14) } else { wash }, a, sc(8));
++                }
++                if tp > 0.01 {
++                    glass_wash(dc, r, pal().accent, 0.24 * tp, sc(8));
++                }
++                if att {
++                    glass_wash(dc, r, pal().accent, 0.30, sc(8));
++                }
++            } else {
++                if th > 0.01 || ta > 0.01 || tp > 0.0 {
++                    let base = if labeled { mix(pal().bg, pal().text, 0.05) } else { pal().bg };
++                    fill(dc, r, mix(mix(mix(base, pal().hover, th), active_bg, ta), pal().accent, 0.5 * tp), sc(8));
++                } else if labeled {
++                    fill(dc, r, mix(pal().bg, pal().text, 0.05), sc(8));
++                }
++                if att {
++                    fill(dc, r, mix(pal().bg, pal().accent, 0.4), sc(8));
++                }
+             }
+             if i == 0 {
+                 // Windows logo in four tiles, lit from the top left; grows a little on hover, squeezes on click
+@@ -729,8 +757,13 @@ pub(super) unsafe fn paint(hwnd: HWND) {
+     // a hairline between the app buttons and the tray side
+     let divider = l.apps.0 - tray_gap()/2;
+     let thickness = if dock() { sc(1).max(1) } else { 1 };
+-    let line = if dock() { mix(pal().bg, pal().text, 0.57) } else { pal().line };
+-    fill(dc, RECT { left: divider, top: mid - sc(12), right: divider + thickness, bottom: mid + sc(12) }, line, 0);
++    let div_rect = RECT { left: divider, top: mid - sc(12), right: divider + thickness, bottom: mid + sc(12) };
++    if liquid::active(dc) {
++        glass_wash(dc, div_rect, pal().text, 0.24, 0);
++    } else {
++        let line = if dock() { mix(pal().bg, pal().text, 0.57) } else { pal().line };
++        fill(dc, div_rect, line, 0);
++    }
+ 
+     status_row(dc,cr,&l,hot,top,bot);
+     // time (semibold) over the date (dimmed); the cell is as wide as the wider line, so both get the same air
+@@ -829,7 +862,13 @@ pub(super) unsafe fn status_row(dc:HDC, cr:RECT, l:&Layout, hot:i32, top:i32, bo
+     };
+     let (tg, pg) = (hv(SYS_GRP, matches!(hot, WIFI_I | VOL_I | BAT_I | DEV_I) || fly::is_open(fly::Kind::Quick)), press_t(WIFI_I).max(press_t(VOL_I)).max(press_t(BAT_I)));
+     if tg > 0.01 || pg > 0.0 {
+-        fill(dc, grp, mix(mix(pal().bg, pal().hover, tg), pal().accent, 0.5 * pg), radius);
++        if liquid::active(dc) {
++            let wash = rgb(255, 255, 255);
++            let c = if pg > 0.01 { mix(wash, pal().accent, 0.45 * pg) } else { wash };
++            glass_wash(dc, grp, c, (0.20 * tg + 0.24 * pg).min(0.42), radius);
++        } else {
++            fill(dc, grp, mix(mix(pal().bg, pal().hover, tg), pal().accent, 0.5 * pg), radius);
++        }
+     }
+     let x = tb.left + sc(lang_slot());
+     SelectObject(dc, f_bold);

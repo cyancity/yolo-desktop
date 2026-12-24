@@ -1,5 +1,5 @@
 diff --git a/plugins/topbar/src/geometry.rs b/plugins/topbar/src/geometry.rs
-index 51fabdc..b3f403e 100644
+index 2b538e5..2f40d55 100644
 --- a/plugins/topbar/src/geometry.rs
 +++ b/plugins/topbar/src/geometry.rs
 @@ -65,7 +65,7 @@ pub(super) unsafe fn axis_len() -> i32 {

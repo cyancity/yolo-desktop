@@ -1,5 +1,5 @@
 diff --git a/common/src/eco.rs b/common/src/eco.rs
-index 02b4994..bfaec46 100644
+index 91a6a36..6f0cec4 100644
 --- a/common/src/eco.rs
 +++ b/common/src/eco.rs
 @@ -21,7 +21,7 @@ const KEEP: &[&str] = &[
@@ -12,10 +12,10 @@ index 02b4994..bfaec46 100644
  
  /// The "Game" profile is on (rtaskmgr writes `game` as the first line of profile.txt).
 diff --git a/common/src/lib.rs b/common/src/lib.rs
-index 038f420..d539289 100644
+index 8f6d8d8..853c994 100644
 --- a/common/src/lib.rs
 +++ b/common/src/lib.rs
-@@ -177,7 +177,7 @@ static LANG: AtomicU8 = AtomicU8::new(u8::MAX); // MAX = not read yet, else a `L
+@@ -193,7 +193,7 @@ static LANG: AtomicU8 = AtomicU8::new(u8::MAX); // MAX = not read yet, else a `L
  static LANG_AT: AtomicU64 = AtomicU64::new(0); // when lang.txt was last read, ms since 1970
  
  fn file() -> Option<PathBuf> {
@@ -38,10 +38,22 @@ index c93f82c..c685e04 100644
  
  pub fn auto_on() -> bool {
 diff --git a/common/src/style.rs b/common/src/style.rs
-index c3d94d5..3fd66ee 100644
+index 5c9ce3b..63a6252 100644
 --- a/common/src/style.rs
 +++ b/common/src/style.rs
-@@ -67,6 +67,10 @@ impl Style {
+@@ -39,9 +39,9 @@ pub const SHARED_FILES: &[&str] = &[
+     "windows-looks.txt", "tray-all.txt", "alttab-monitor.txt", "ui-font.txt",
+ ];
+ 
+-/// %ProgramData%\WinRust, where shared look and bar settings live.
++/// %LOCALAPPDATA%\YoloDesktop\WinRust, where shared look and bar settings live.
+ pub fn data_dir() -> Option<PathBuf> {
+-    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust"))
++    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust"))
+ }
+ 
+ /// %ProgramData%\WinRust\`name`.
+@@ -215,6 +215,10 @@ impl Style {
      }
      /// Dark text on a light background.
      pub fn light(self) -> bool {
@@ -52,132 +64,55 @@ index c3d94d5..3fd66ee 100644
          matches!(self, Style::Road | Style::Win98 | Style::Win11Light) || (self == Style::Mac && mac_light())
      }
  }
-@@ -75,7 +79,7 @@ static CUR: AtomicU8 = AtomicU8::new(u8::MAX); // index into ALL; MAX = not read
- static READ_AT: AtomicU64 = AtomicU64::new(0); // when the file was last read, ms since the epoch
- 
- fn file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("style.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("style.txt"))
+diff --git a/common/tests/zh_tw.rs b/common/tests/zh_tw.rs
+index 744d599..2395ebf 100644
+--- a/common/tests/zh_tw.rs
++++ b/common/tests/zh_tw.rs
+@@ -5,24 +5,23 @@ use winrust_common::{Lang, lang, reload_lang, shortcuts::Action, tables};
+ #[test]
+ fn language_switch_preserves_commands_and_refreshes_labels() {
+     let root = env::temp_dir().join(format!("winrust-tw-{}", std::process::id()));
+-    fs::create_dir(&root).unwrap();
+-    let dir = root.join("WinRust");
+-    fs::create_dir(&dir).unwrap();
++    let _ = fs::remove_dir_all(&root);
++    let dir = root.join("YoloDesktop").join("WinRust");
++    fs::create_dir_all(&dir).unwrap();
+     let status = Command::new(env::current_exe().unwrap())
+         .args(["--ignored", "--exact", "isolated_switch"])
+-        .env("ProgramData", &root)
++        .env("LOCALAPPDATA", &root)
+         .env("WINRUST_TEST_ROOT", &root)
+         .status().unwrap();
+-    // Windows extensions may create their own directories under the isolated ProgramData.
+     fs::remove_dir_all(&root).unwrap();
+     assert!(status.success());
  }
  
- fn now_ms() -> u64 {
-@@ -128,7 +132,7 @@ pub fn broadcast() {
-     unsafe { PostMessageW(HWND_BROADCAST, msg(), 0, 0) };
- }
- fn autohide_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("autohide.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("autohide.txt"))
- }
- 
- /// The bar hides when the pointer is away and comes back at the screen edge: never, only while the window in front
-@@ -196,7 +200,7 @@ pub fn set_floating(on: bool) {
- }
- 
- fn left_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("align-left.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("align-left.txt"))
- }
- 
- static LEFT: AtomicU8 = AtomicU8::new(0);
-@@ -233,7 +237,7 @@ impl Flag {
-         Flag { file, val: AtomicU8::new(u8::MAX), at: AtomicU64::new(0) }
-     }
-     fn path(&self) -> Option<PathBuf> {
--        std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join(self.file))
-+        std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join(self.file))
-     }
-     fn get(&self, default: impl FnOnce() -> bool) -> bool {
-         if self.val.load(Relaxed) == u8::MAX || now_ms().saturating_sub(self.at.load(Relaxed)) > 1000 {
-@@ -273,7 +277,7 @@ pub fn set_tray_all(on: bool) {
- }
- 
- fn start_left_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("start-left.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("start-left.txt"))
- }
- 
- static START_LEFT: AtomicU8 = AtomicU8::new(0);
-@@ -326,7 +330,7 @@ impl Side {
- }
- 
- fn side_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("side.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("side.txt"))
- }
- 
- static SIDE: AtomicU8 = AtomicU8::new(0);
-@@ -725,7 +729,7 @@ pub fn glass_cfg() -> GlassCfg {
- pub const COLOR_NAMES: [&str; 7] = ["bg", "line", "hover", "active", "accent", "text", "dim"];
- 
- fn colors_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("colors.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("colors.txt"))
- }
- 
- static COLORS: std::sync::Mutex<[u32; 7]> = std::sync::Mutex::new([u32::MAX; 7]); // COLORREF, u32::MAX = the style's own
-@@ -791,7 +795,7 @@ fn save_colors(c: [u32; 7]) {
- }
- 
- fn opacity_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("bar-opacity.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("bar-opacity.txt"))
- }
- 
- static OPACITY: AtomicU8 = AtomicU8::new(100);
-@@ -854,7 +858,7 @@ impl Theme {
- }
- 
- fn themes_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("themes.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("themes.txt"))
- }
- 
- /// The saved templates, oldest first.
-@@ -1072,7 +1076,7 @@ pub fn icon_face() -> &'static str {
- }
- 
- fn size_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("bar-size.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("bar-size.txt"))
- }
- 
- static SIZE: AtomicU8 = AtomicU8::new(1);
-@@ -1098,7 +1102,7 @@ pub fn set_bar_size(v: u8) {
- }
- 
- fn icon_size_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("icon-size.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("icon-size.txt"))
- }
- 
- static ICON_SIZE: AtomicU8 = AtomicU8::new(60);
-@@ -1130,7 +1134,7 @@ pub fn set_icon_size(v: u8) {
- }
- 
- fn mon_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("alttab-monitor.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("alttab-monitor.txt"))
- }
- 
- static MON: AtomicU8 = AtomicU8::new(0);
-diff --git a/common/src/style/windows_looks.rs b/common/src/style/windows_looks.rs
-index 711b3cb..b07c20b 100644
---- a/common/src/style/windows_looks.rs
-+++ b/common/src/style/windows_looks.rs
-@@ -64,7 +64,7 @@ impl Selection {
- static STATE: LazyLock<Mutex<Selection>> = LazyLock::new(|| Mutex::new(Selection::read()));
- 
- fn preference_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("windows-looks.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("windows-looks.txt"))
- }
- 
- pub fn windows_looks() -> WindowsLooks {
+ #[test]
+-#[ignore = "run with an isolated ProgramData from the parent test"]
++#[ignore = "run with an isolated LOCALAPPDATA from the parent test"]
+ fn isolated_switch() {
+     let root = std::path::PathBuf::from(env::var_os("WINRUST_TEST_ROOT").unwrap());
+-    assert_eq!(Some(root.as_os_str()), env::var_os("ProgramData").as_deref());
++    assert_eq!(Some(root.as_os_str()), env::var_os("LOCALAPPDATA").as_deref());
+     for (tag, want, label) in [
+         ("en", Lang::En, "Open search"),
+         ("\u{feff}zh-TW\r\n", Lang::ZhTw, "開啟檔案搜尋"),
+@@ -30,7 +29,7 @@ fn isolated_switch() {
+         ("zh-Hant", Lang::ZhTw, "開啟檔案搜尋"),
+         ("invalid", Lang::En, "Open search"),
+     ] {
+-        fs::write(root.join("WinRust/lang.txt"), tag).unwrap();
++        fs::write(root.join("YoloDesktop/WinRust/lang.txt"), tag).unwrap();
+         reload_lang();
+         assert_eq!(lang(), want);
+         assert_eq!(Action::SearchOpen.label(), label);
 diff --git a/plugins/rtaskmgr-win32/src/store.rs b/plugins/rtaskmgr-win32/src/store.rs
-index eab6aea..7a499b5 100644
+index 4f2d041..f6fad13 100644
 --- a/plugins/rtaskmgr-win32/src/store.rs
 +++ b/plugins/rtaskmgr-win32/src/store.rs
-@@ -73,7 +73,7 @@ impl Default for Settings {
+@@ -79,7 +79,7 @@ impl Default for Settings {
  
  pub fn dir() -> PathBuf {
      let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
@@ -187,10 +122,10 @@ index eab6aea..7a499b5 100644
  
  pub fn render(s: &Settings) -> String {
 diff --git a/plugins/topbar/src/fly/tiles.rs b/plugins/topbar/src/fly/tiles.rs
-index fa02d49..cc50f52 100644
+index 629dab1..cf8f067 100644
 --- a/plugins/topbar/src/fly/tiles.rs
 +++ b/plugins/topbar/src/fly/tiles.rs
-@@ -69,7 +69,7 @@ pub(super) unsafe fn spinner(dc: HDC, b: RECT, color: u32, angle: f32) {
+@@ -75,7 +75,7 @@ pub(super) unsafe fn spinner(dc: HDC, b: RECT, color: u32, angle: f32) {
  
  pub(super) fn order_file() -> std::path::PathBuf {
      // the glass style's panel has places of two kinds, so its order is its own
@@ -200,7 +135,7 @@ index fa02d49..cc50f52 100644
  
  // ---------- the Control Center of the glass style ----------
 diff --git a/plugins/topbar/src/options.rs b/plugins/topbar/src/options.rs
-index 701fc36..6e2043f 100644
+index 6b6649e..51c4991 100644
 --- a/plugins/topbar/src/options.rs
 +++ b/plugins/topbar/src/options.rs
 @@ -6,7 +6,7 @@ use super::*;
@@ -211,7 +146,7 @@ index 701fc36..6e2043f 100644
 +    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("YoloDesktop").join("Bar").join(name)
  }
  
- pub(super) fn opt_vals() -> &'static [std::sync::atomic::AtomicU32; OPTS.len()] {
+ fn read_opt_file(name: &str) -> Option<u32> {
 diff --git a/plugins/topbar/src/rem.rs b/plugins/topbar/src/rem.rs
 index 4c3e936..ce3727a 100644
 --- a/plugins/topbar/src/rem.rs

@@ -133,10 +133,12 @@ class Desktop {
   if(EventWaitHandle.TryOpenExisting(@"Local\YoloDesktopStop",out signal)){
    using(signal)signal.Set();
   }
-  foreach(var tm in Process.GetProcessesByName("rtaskmgr-win32")){
-   if(Own(tm)&&!tm.HasExited){
-    tm.CloseMainWindow();
-    if(!tm.WaitForExit(4000))throw new Exception("请先关闭 YOLO Desktop 的 Rust 任务管理器。");
+  foreach(var helper in new[]{new{Name="rtaskmgr-win32",Label="Rust 任务管理器"},new{Name="oxid-settings",Label="Oxid 设置"}}){
+   foreach(var tm in Process.GetProcessesByName(helper.Name)){
+    if(Own(tm)&&!tm.HasExited){
+     tm.CloseMainWindow();
+     if(!tm.WaitForExit(4000))throw new Exception("请先关闭 YOLO Desktop 的 "+helper.Label+"。");
+    }
    }
   }
   foreach(int i in new[]{2,1,0})foreach(var p in Running(i)){

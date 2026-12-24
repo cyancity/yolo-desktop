@@ -1,9 +1,9 @@
 diff --git a/plugins/topbar/src/run.rs b/plugins/topbar/src/run.rs
-index c1b0f13..3ef3c82 100644
+index fdbda2a..0c21f24 100644
 --- a/plugins/topbar/src/run.rs
 +++ b/plugins/topbar/src/run.rs
-@@ -140,6 +140,25 @@ unsafe fn direct_desktop_arrow(k: &KBDLLHOOKSTRUCT, w: WPARAM) -> bool {
-     std::thread::spawn(move || switch_desktop(target));
+@@ -311,6 +311,25 @@ unsafe fn direct_desktop_arrow(k: &KBDLLHOOKSTRUCT, w: WPARAM) -> bool {
+     std::thread::spawn(move || switch_desktop(target, false));
      true
  }
 +/// Win+F11 is the separate "show desktop" action. It minimizes and restores the current
@@ -28,7 +28,7 @@ index c1b0f13..3ef3c82 100644
  /// The Windows "Run" box. `rundll32 shell32.dll,#61` cannot do it: ordinal 61 is RunFileDlg(hwnd, icon, dir, title,
  /// prompt, flags) and rundll32 passes other arguments. Its own thread: the box runs a modal loop until closed.
  pub(crate) fn run_dialog() {
-@@ -170,11 +189,15 @@ pub(crate) unsafe fn run_box() {
+@@ -338,11 +357,15 @@ pub(crate) unsafe fn run_box() {
  pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LRESULT {
      // With Explorer running, leave system shortcuts and the Start key to Windows.
      if EXPLORER_UP.load(Relaxed) {

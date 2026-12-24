@@ -1,5 +1,5 @@
 diff --git a/plugins/topbar/src/mac.rs b/plugins/topbar/src/mac.rs
-index a54cf3d..fd8662a 100644
+index d82ae34..c8a539b 100644
 --- a/plugins/topbar/src/mac.rs
 +++ b/plugins/topbar/src/mac.rs
 @@ -160,7 +160,7 @@ pub(crate) fn divider_room() -> i32 {
@@ -11,7 +11,7 @@ index a54cf3d..fd8662a 100644
  }
  
  pub(crate) fn pad() -> i32 {
-@@ -919,13 +919,9 @@ pub(crate) unsafe fn label(i: i32) -> String {
+@@ -924,13 +924,9 @@ pub(crate) unsafe fn label(i: i32) -> String {
      }
  }
  
@@ -27,7 +27,7 @@ index a54cf3d..fd8662a 100644
  }
  
  /// Paints the bar over its glass.
-@@ -1124,7 +1120,7 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
+@@ -1136,7 +1132,7 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
      // the clock: the time and the date on one line
      let cb = cell(l.clock.0, l.clock.1 - l.clock.0);
      wash(dc, cb, lit(CLOCK, hot == CLOCK || fly::is_open(fly::Kind::Cal) && !fly::month_only()), sc(8));

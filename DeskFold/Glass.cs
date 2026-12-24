@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -37,12 +37,15 @@ partial class DeskFold {
   var data=result.LockBits(new Rectangle(0,0,w,h),ImageLockMode.ReadWrite,PixelFormat.Format32bppArgb);
   try{
    var pixels=new int[w*h];var dest=new int[w*h];Marshal.Copy(data.Scan0,pixels,0,pixels.Length);
+   radius=Math.Max(1,Math.Min(radius,Math.Min(w,h)/2-1));
    float rim=radius*.50f;
    for(int y=0;y<h;y++)for(int x=0;x<w;x++){
     int dx=x-Math.Min(w-radius-1,Math.Max(radius,x)),dy=y-Math.Min(h-radius-1,Math.Max(radius,y));
     double dist=Math.Sqrt(dx*dx+dy*dy),edge=Math.Max(0,radius-dist);
     double k=Math.Max(0,1-edge/rim),bend=.38*k*k;
-    int pixel=pixels[(y-(int)(dy*bend))*w+x-(int)(dx*bend)];
+    int sx=Math.Min(w-1,Math.Max(0,x-(int)(dx*bend)));
+    int sy=Math.Min(h-1,Math.Max(0,y-(int)(dy*bend)));
+    int pixel=pixels[sy*w+sx];
     double light=Math.Max(0,(-.65*dx-.76*dy)/radius);
     double shine=(edge<1.8?.36:0)+k*k*(.06+.26*light)+.09*Math.Pow(1.0-(double)y/h,3);
     double tint=(night?.74:.66)-.12*k;

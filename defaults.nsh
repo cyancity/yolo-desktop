@@ -43,9 +43,3 @@
  File "config\WinRust\windows-looks.txt"
  SetOutPath "$LOCALAPPDATA\YoloDesktop\WinRust\Tray"
  File "config\WinRust\Tray\panel.ico"
-
- ; Newer WinRust builds read the auto-hide preference from ProgramData.
- ; Seed it only when absent so an existing user's choice is preserved.
- SetOutPath "$PROGRAMDATA\WinRust"
- IfFileExists "$PROGRAMDATA\WinRust\autohide.txt" +2 0
- File "config\WinRust\autohide.txt"

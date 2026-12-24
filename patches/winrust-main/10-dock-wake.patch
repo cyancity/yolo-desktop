@@ -1,8 +1,8 @@
 diff --git a/plugins/topbar/src/appmenu.rs b/plugins/topbar/src/appmenu.rs
-index a68f6d3..8c661f3 100644
+index 609c8b6..82d2457 100644
 --- a/plugins/topbar/src/appmenu.rs
 +++ b/plugins/topbar/src/appmenu.rs
-@@ -158,7 +158,7 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, RECT, bool
+@@ -190,7 +190,7 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
      fly::menu(cx, Some((icon, "", name, sub)), items, move |i| {
          match acts.get(i).copied() {
              Some(A::Win(w)) => {
@@ -13,7 +13,7 @@ index a68f6d3..8c661f3 100644
                  if let Some(rx) = &manager { open_file_manager(rx, !wins.is_empty()); } else { open(&wide(&launch)); }
 diff --git a/plugins/topbar/src/dock_wake.rs b/plugins/topbar/src/dock_wake.rs
 new file mode 100644
-index 0000000..9068a8d
+index 0000000..d52ed8b
 --- /dev/null
 +++ b/plugins/topbar/src/dock_wake.rs
 @@ -0,0 +1,151 @@
@@ -48,7 +48,7 @@ index 0000000..9068a8d
 +    if should_minimize(GetForegroundWindow()==w, IsIconic(w)!=0, MonitorFromWindow(w,MONITOR_DEFAULTTONULL)==display) {
 +        cancel();
 +        note_minimize(w);
-+        ShowWindow(w,SW_MINIMIZE);
++        ShowWindowAsync(w,SW_MINIMIZE);
 +    } else { select(w,display); }
 +}
 +
@@ -169,10 +169,10 @@ index 0000000..9068a8d
 +    }
 +}
 diff --git a/plugins/topbar/src/main.rs b/plugins/topbar/src/main.rs
-index 9c179d0..80095f3 100644
+index 4c931ec..87a69cb 100644
 --- a/plugins/topbar/src/main.rs
 +++ b/plugins/topbar/src/main.rs
-@@ -54,6 +54,7 @@ mod shelf; // the notch a dock that got out of the way leaves at the bottom edge
+@@ -64,6 +64,7 @@ mod arrange; // the Windows 10 arrangements of the menu: cascade, stacked, side
  mod custom_island;
  mod menubar;
  mod dock_scene;
@@ -180,7 +180,7 @@ index 9c179d0..80095f3 100644
  mod music_menu;
  mod island; // the Dynamic Island: a collapsible pill / notch at the top of the screen
  mod dock_glass;
-@@ -561,6 +562,7 @@ fn native_panel_routes() {
+@@ -648,6 +649,7 @@ fn native_panel_routes() {
  }
  
  unsafe fn click(h: i32, left: bool, mid: bool) {
@@ -188,15 +188,15 @@ index 9c179d0..80095f3 100644
      liquid::note(&format!("click {h} left {left}"));
      if EXPLORER_UP.load(Relaxed) && let Some(panel) = native_panel(h,left,mid) {
          use NativePanel::*;
-@@ -685,6 +687,7 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
-                         (p.file_manager, p.lnk.clone())
+@@ -792,6 +794,7 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
+                         (p.file_manager, p.lnk.clone(), p.target.clone())
                      }));
-                     if let Some((manager, lnk)) = launch {
+                     if let Some((manager, lnk, target)) = launch {
 +                        if let Some(p) = pin { dock_wake::launch(p); }
                          if mac_dock() {
                              // the Mac's launch bounce, until the app's window shows up
                              if let Some(p) = pin {
-@@ -707,14 +710,7 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
+@@ -820,14 +823,7 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
                      }
                  }
                  (Some(&w), true) => {
@@ -204,7 +204,7 @@ index 9c179d0..80095f3 100644
 -                    let fg = GetForegroundWindow();
 -                    if wins.contains(&fg) && IsIconic(fg) == 0 {
 -                        note_minimize(fg);
--                        ShowWindow(fg, SW_MINIMIZE);
+-                        ShowWindowAsync(fg, SW_MINIMIZE); // never wait for the app: a busy one held the bar
 -                    } else {
 -                        bring(w);
 -                    }
@@ -212,7 +212,7 @@ index 9c179d0..80095f3 100644
                  }
                  _ => {}
              }
-@@ -870,6 +866,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -1061,6 +1057,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
          }
          WM_PAINT => paint(hwnd),
          WM_ERASEBKGND => return 1,
@@ -221,15 +221,15 @@ index 9c179d0..80095f3 100644
          WM_TIMER if wp == 43 => {
              KillTimer(hwnd, 43);
 diff --git a/plugins/topbar/src/thumbs.rs b/plugins/topbar/src/thumbs.rs
-index 6c3af60..966840f 100644
+index d200fb2..96f7296 100644
 --- a/plugins/topbar/src/thumbs.rs
 +++ b/plugins/topbar/src/thumbs.rs
-@@ -480,7 +480,7 @@ pub(crate) unsafe extern "system" fn pv_proc(hwnd: HWND, msg: u32, wp: WPARAM, l
+@@ -989,7 +989,7 @@ pub(crate) unsafe extern "system" fn pv_proc(hwnd: HWND, msg: u32, wp: WPARAM, l
+                         }
+                     } else {
+                         hide_preview();
+-                        bring(w);
++                        crate::dock_wake::select(w, crate::dock_wake::clicked_display());
+                     }
                  }
-             } else {
-                 hide_preview();
--                bring(w);
-+                crate::dock_wake::select(w, crate::dock_wake::clicked_display());
              }
-         }
-         WM_TIMER if wp == 1 => {

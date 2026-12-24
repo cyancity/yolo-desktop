@@ -1,94 +1,5 @@
-diff --git a/common/src/style.rs b/common/src/style.rs
-index 3fd66ee..e0795df 100644
---- a/common/src/style.rs
-+++ b/common/src/style.rs
-@@ -1,4 +1,4 @@
--//! The UI style shared by the WinRust programs: %ProgramData%\WinRust\style.txt holds its name (the topbar settings window writes it).
-+//! The UI style shared by the WinRust programs: %LOCALAPPDATA%\YoloDesktop\WinRust\style.txt holds its name (the topbar settings window writes it).
- //! Programs re-read it at most once a second and repaint at once on the broadcast `set_style` sends (`msg()`).
- use std::{
-     path::PathBuf,
-@@ -175,7 +175,7 @@ pub fn set_autohide_mode(m: AutoHide) {
- }
- 
- fn floating_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("floating.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("floating.txt"))
- }
- 
- static FLOATING: AtomicU8 = AtomicU8::new(0);
-@@ -225,7 +225,7 @@ pub fn set_align_left(on: bool) {
-     }
- }
- 
--/// A 0/1 switch in %ProgramData%\WinRust\<file>, read again at most once a second. No file = the caller's default.
-+/// A 0/1 switch in %LOCALAPPDATA%\YoloDesktop\WinRust\<file>, read again at most once a second. No file = the caller's default.
- struct Flag {
-     file: &'static str,
-     val: AtomicU8, // 0 off, 1 on, MAX not read yet
-@@ -345,7 +345,7 @@ fn side_code(s: Side) -> u8 {
-     }
- }
- 
--/// The bar's edge (bottom unless %ProgramData%\WinRust\side.txt names another edge). Re-read once a second.
-+/// The bar's edge (bottom unless %LOCALAPPDATA%\YoloDesktop\WinRust\side.txt names another edge). Re-read once a second.
- pub fn side() -> Side {
-     if now_ms().saturating_sub(SIDE_AT.load(Relaxed)) > 1000 {
-         let s = side_file().and_then(|f| std::fs::read_to_string(f).ok()).map_or(Side::Bottom, |s| Side::parse(&s));
-@@ -464,7 +464,7 @@ fn custom_pal(base: &Pal, o: [u32; 7]) -> Pal {
- }
- 
- /// Names of the colours the user can set, in the order of `Pal`'s fields (bg, line, hover, active, accent, text, dim).
--/// The macOS style's own settings, from %ProgramData%\WinRust\glass.txt (`name=value` lines, written by the Glass
-+/// The macOS style's own settings, from %LOCALAPPDATA%\YoloDesktop\WinRust\glass.txt (`name=value` lines, written by the Glass
- /// settings app). Re-read once a second, like colors.txt.
- #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
- pub struct GlassCfg {
-@@ -584,12 +584,12 @@ pub fn nearest_size(sizes: &[u8], v: f32) -> usize {
- }
- 
- pub fn glass_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("glass.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("glass.txt"))
- }
- 
--/// %ProgramData%\WinRust\oxid-welcome.txt: the welcome page of Oxid's settings has been shown.
-+/// %LOCALAPPDATA%\YoloDesktop\WinRust\oxid-welcome.txt: the welcome page of Oxid's settings has been shown.
- pub fn welcome_file() -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("oxid-welcome.txt"))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join("oxid-welcome.txt"))
- }
- 
- /// A first install: the welcome page was never shown and nothing has been chosen yet. Settings from before the page
-@@ -652,7 +652,7 @@ pub fn glass_text(c: &GlassCfg) -> String {
-     )
- }
- 
--/// The apps (exe file names, lower case) that do the opposite of `GlassCfg::fill`: %ProgramData%\WinRust\dock-apps.txt,
-+/// The apps (exe file names, lower case) that do the opposite of `GlassCfg::fill`: %LOCALAPPDATA%\YoloDesktop\WinRust\dock-apps.txt,
- /// one a line. Re-read once a second.
- pub fn dock_apps() -> Vec<String> {
-     static LIST: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-@@ -685,7 +685,7 @@ pub fn set_dock_seen(apps: &[(String, String)]) {
- }
- 
- fn dock_file(name: &str) -> Option<PathBuf> {
--    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join(name))
-+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join(name))
- }
- 
- static GLASS: std::sync::Mutex<GlassCfg> = std::sync::Mutex::new(GLASS_DEFAULT);
-@@ -824,7 +824,7 @@ pub fn set_bar_opacity(v: u8) {
- }
- 
- /// A saved look (a "template"): the style, the user's colours and the bar's opacity. One per line of
--/// %ProgramData%\WinRust\themes.txt: `name<TAB>style<TAB>opacity<TAB>bg=RRGGBB;text=RRGGBB;`.
-+/// %LOCALAPPDATA%\YoloDesktop\WinRust\themes.txt: `name<TAB>style<TAB>opacity<TAB>bg=RRGGBB;text=RRGGBB;`.
- #[derive(Clone, PartialEq, Debug)]
- pub struct Theme {
-     pub name: String,
 diff --git a/plugins/oxid-settings/src/main.rs b/plugins/oxid-settings/src/main.rs
-index cbaf029..4c8b960 100644
+index 2ec3aee..0871017 100644
 --- a/plugins/oxid-settings/src/main.rs
 +++ b/plugins/oxid-settings/src/main.rs
 @@ -1,6 +1,6 @@
@@ -99,7 +10,7 @@ index cbaf029..4c8b960 100644
  //! the bar re-reads those files every second and repaints, so the dock changes while the slider moves.
  //!
  //!   oxid-settings --welcome             opens on the welcome page (the bar does this once, after a first install)
-@@ -57,7 +57,7 @@ fn hex(c: u32) -> Color {
+@@ -59,7 +59,7 @@ fn hex(c: u32) -> Color {
  }
  
  fn colors_path() -> Option<std::path::PathBuf> {
@@ -109,54 +20,92 @@ index cbaf029..4c8b960 100644
  
  /// The accent now in colors.txt, as an index into ACCENTS (blue when unset or another colour).
 diff --git a/plugins/topbar/src/buttons.rs b/plugins/topbar/src/buttons.rs
-index cc8ebdb..2d9bcef 100644
+index cf66b3b..5c974c3 100644
 --- a/plugins/topbar/src/buttons.rs
 +++ b/plugins/topbar/src/buttons.rs
-@@ -482,7 +482,8 @@ pub(super) fn layout(w: i32) -> Layout {
+@@ -521,7 +521,8 @@ pub(super) fn layout(w: i32) -> Layout {
          let bell = if mac::bell_w() > 0 { mac::bell_w() + g } else { 0 }; // the bell stands between them and the clock
          let power = (clock.0 - g - bell - sc(32) * power_keys().len() as i32, clock.0 - g - bell);
          let sys = (power.0 - sys_w(), power.0);
--        let wid = (sys.0 - g - widgets::width(), sys.0 - g);
+-        let wid = (sys.0 - g - widgets::width() - argus::width(), sys.0 - g);
 +        let right = sys.0 - g - ime_width();
-+        let wid = (right - widgets::width(), right);
++        let wid = (right - widgets::width() - argus::width(), right);
          let apps = (wid.0 - sc(24) * tray_count() as i32, wid.0);
          let start_w = mac::cell();
          let n = primary_n() as i32;
 diff --git a/plugins/topbar/src/fly/menus.rs b/plugins/topbar/src/fly/menus.rs
-index 896f5a1..cb51d31 100644
+index 2c903b1..495d846 100644
 --- a/plugins/topbar/src/fly/menus.rs
 +++ b/plugins/topbar/src/fly/menus.rs
-@@ -146,12 +146,23 @@ pub fn context_menu(x: i32) {
-     if !crate::mac() {
-         // one click steps the bar through 100 / 85 / 70 / 55 / 40 %, no need to open the settings (the glass has its own)
-         items.insert(items.len() - 1, MItem::new(tf!("Прозрачность панели: {} % (сменить)", "Bar opacity: {} % (next)", ja: "バーの不透明度: {} % (次へ)", pt: "Opacidade da barra: {} % (próxima)", zh: "任务栏不透明度：{} %（切换）", op)));
--        ids.insert(ids.len() - 1, 6);
-+        ids.insert(ids.len() - 1, 52);
-     }
-     if glass.is_some() {
-         items.insert(5, MItem::new(t!("Настройки Oxid", "Oxid settings", ja: "Oxid の設定", pt: "Configurações do Oxid", zh: "Oxid 设置")));
-         ids.insert(5, 50);
-     }
-+    // Switch the local preview without closing the bar or resetting either theme.
-+    let pair = crate::appdata_file("capsule-looks.txt");
-+    if crate::mac() && pair.is_file() || !crate::mac() && i18n::style::following_windows() {
-+        let label = if crate::mac() {
-+            t!("Вернуть капсулу", "Restore capsule", zh: "切回悬浮胶囊")
-+        } else {
-+            t!("Попробовать Oxid", "Try Oxid", zh: "切换到 Oxid 液态玻璃")
-+        };
-+        items.insert(5, MItem::new(label));
-+        ids.insert(5, 51);
+@@ -197,17 +197,26 @@ pub(crate) fn bar_menu_hint(i: crate::barmenu::Item) -> &'static str {
+ /// lock) are new rows of the same menu. The last arrangement offers its undo first, like Windows 10's menu does.
+ pub fn context_menu(x: i32) {
+     use crate::barmenu::Item as B;
++    #[derive(Clone, Copy)]
++    enum Entry {
++        Undo,
++        Standard(B),
++        ToggleOxid,
 +    }
-     if pu {
-         items.insert(items.len() - 1, MItem::new(t!("Удалить мусор Windows (необратимо)", "Remove Windows junk (irreversible)", ja: "Windows の不要なものを削除 (元に戻せません)", pt: "Remover lixo do Windows (irreversível)", zh: "删除 Windows 垃圾文件（不可恢复）", es: "Quitar la basura de Windows (irreversible)", de: "Windows-Ballast entfernen (nicht umkehrbar)", fr: "Supprimer les éléments superflus de Windows (irréversible)", tr: "Windows kalıntılarını sil (geri alınamaz)", tw: "清除 Windows 垃圾檔案（無法復原）")).danger());
-         ids.insert(ids.len() - 1, 99);
-@@ -159,7 +170,20 @@ pub fn context_menu(x: i32) {
+     let op = i18n::style::bar_opacity();
+     let mut items: Vec<MItem> = Vec::new();
+-    let mut ids: Vec<Option<B>> = Vec::new();
++    let mut ids: Vec<Entry> = Vec::new();
+     if let Some(kind) = crate::arrange::undo_kind() {
+         items.push(MItem::new(match kind {
+             B::Cascade => tf!("Отменить «Окна каскадом»", "Undo Cascade windows", ja: "「重ねて表示」を元に戻す", pt: "Desfazer Janelas em cascata", zh: "撤销层叠窗口", es: "Deshacer Mostrar ventanas en cascada", de: "Fenster überlappen rückgängig machen", fr: "Annuler Fenêtres en cascade", tr: "Pencereleri basamakla geri al", tw: "復原層疊顯示視窗"),
+             B::Stacked => tf!("Отменить «Окна стопкой»", "Undo Show windows stacked", ja: "「上下に並べて表示」を元に戻す", pt: "Desfazer Mostrar janelas empilhadas", zh: "撤销堆叠显示窗口", es: "Deshacer Mostrar ventanas apiladas", de: "Fenster stapeln rückgängig machen", fr: "Annuler Afficher les fenêtres empilées", tr: "Pencereleri yığın yap geri al", tw: "復原堆疊顯示視窗"),
+             _ => tf!("Отменить «Окна рядом»", "Undo Show windows side by side", ja: "「横に並べて表示」を元に戻す", pt: "Desfazer Mostrar janelas lado a lado", zh: "撤销并排显示窗口", es: "Deshacer Mostrar ventanas en paralelo", de: "Fenster nebeneinander anzeigen rückgängig machen", fr: "Annuler Afficher les fenêtres côte à côte", tr: "Pencereleri yan yana göster geri al", tw: "復原並排顯示視窗"),
+         }));
+-        ids.push(None);
++        ids.push(Entry::Undo);
+     }
++    let pair = crate::appdata_file("capsule-looks.txt");
++    let show_toggle_oxid = crate::mac() && pair.is_file() || !crate::mac() && i18n::style::following_windows();
++    let mut added_toggle_oxid = false;
+     for (i, sep) in crate::barmenu::shown(&crate::barmenu::order(), available) {
+         let mut it = MItem::new(bar_menu_label(i, op));
+         if matches!(i, B::Lock) {
+@@ -228,41 +237,75 @@ pub fn context_menu(x: i32) {
+             }
+         }
+         if matches!(i, B::CloseBar) {
++            if show_toggle_oxid && !added_toggle_oxid {
++                let label = if crate::mac() {
++                    t!("Вернуть капсулу", "Restore capsule", zh: "切回悬浮胶囊")
++                } else {
++                    t!("Попробовать Oxid", "Try Oxid", zh: "切换到 Oxid 液态玻璃")
++                };
++                items.push(MItem::new(label));
++                ids.push(Entry::ToggleOxid);
++                added_toggle_oxid = true;
++            }
+             it = it.danger();
+         }
+         items.push(it);
+-        ids.push(Some(i));
++        ids.push(Entry::Standard(i));
++        if matches!(i, B::Oxid) && show_toggle_oxid && !added_toggle_oxid {
++            let label = if crate::mac() {
++                t!("Вернуть капсулу", "Restore capsule", zh: "切回悬浮胶囊")
++            } else {
++                t!("Попробовать Oxid", "Try Oxid", zh: "切换到 Oxid 液态玻璃")
++            };
++            items.push(MItem::new(label));
++            ids.push(Entry::ToggleOxid);
++            added_toggle_oxid = true;
++        }
+     }
      menu(x, None, items, move |i| unsafe {
-         let i = ids.get(i).copied().unwrap_or(usize::MAX);
-         match i {
--            6 => {
-+            51 => {
+-        match ids.get(i).copied().flatten() {
+-            None => crate::arrange::undo(), // the undo row at the top
+-            Some(B::Cascade) => crate::arrange::arrange(B::Cascade),
+-            Some(B::Stacked) => crate::arrange::arrange(B::Stacked),
+-            Some(B::SideBySide) => crate::arrange::arrange(B::SideBySide),
+-            Some(B::ShowDesktop) => winrust_common::desktop::toggle(),
++        match ids.get(i).copied() {
++            Some(Entry::Undo) => crate::arrange::undo(), // the undo row at the top
++            Some(Entry::ToggleOxid) => {
 +                use i18n::style as st;
 +                if crate::mac() {
 +                    let Ok(text) = std::fs::read_to_string(&pair) else { return };
@@ -169,15 +118,53 @@ index 896f5a1..cb51d31 100644
 +                }
 +                crate::settings::relook(true);
 +            }
-+            52 => {
-                 let steps = [100u8, 85, 70, 55, 40];
++            Some(Entry::Standard(B::Cascade)) => crate::arrange::arrange(B::Cascade),
++            Some(Entry::Standard(B::Stacked)) => crate::arrange::arrange(B::Stacked),
++            Some(Entry::Standard(B::SideBySide)) => crate::arrange::arrange(B::SideBySide),
++            Some(Entry::Standard(B::ShowDesktop)) => winrust_common::desktop::toggle(),
+             // with rtaskmgr-win32 installed this is our task manager; a full path because explorer.exe does not search PATH
+-            Some(B::TaskMgr) => open(&wide(&format!(r"{}\System32\taskmgr.exe", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())))),
+-            Some(B::Lock) => crate::arrange::set_locked(!crate::arrange::locked()),
+-            Some(B::BarSettings) => crate::bar_settings(),
+-            Some(B::WinSettings) => open(&wide("ms-settings:")),
+-            Some(B::Personalization) => open(&wide("ms-settings:personalization")),
+-            Some(B::DiskCleaner) => open_cleaner(),
++            Some(Entry::Standard(B::TaskMgr)) => open(&wide(&format!(r"{}\System32\taskmgr.exe", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())))),
++            Some(Entry::Standard(B::Lock)) => crate::arrange::set_locked(!crate::arrange::locked()),
++            Some(Entry::Standard(B::BarSettings)) => crate::bar_settings(),
++            Some(Entry::Standard(B::WinSettings)) => open(&wide("ms-settings:")),
++            Some(Entry::Standard(B::Personalization)) => open(&wide("ms-settings:personalization")),
++            Some(Entry::Standard(B::DiskCleaner)) => open_cleaner(),
+             // Explorer's tray icon is gone with its taskbar; this is the dialog behind it (#303)
+-            Some(B::Hardware) => _ = Command::new("rundll32.exe").args(["shell32.dll,Control_RunDLL", "hotplug.dll"]).spawn(),
+-            Some(B::Opacity) => {
++            Some(Entry::Standard(B::Hardware)) => _ = Command::new("rundll32.exe").args(["shell32.dll,Control_RunDLL", "hotplug.dll"]).spawn(),
++            Some(Entry::Standard(B::Opacity)) => {
+                 let steps = i18n::style::OPACITIES;
                  let next = steps.iter().position(|&v| v == op).map_or(0, |k| (k + 1) % steps.len());
                  i18n::style::set_bar_opacity(steps[next]);
+                 crate::settings::relook(false);
+             }
+-            Some(B::Oxid) => {
++            Some(Entry::Standard(B::Oxid)) => {
+                 let glass = std::env::current_exe().ok().map(|p| p.with_file_name("oxid-settings.exe")).filter(|p| p.exists());
+                 if let Some(exe) = glass.as_ref() {
+                     let _ = winrust_common::launch::executable_args(exe, &[]); // as the session user when the bar runs elevated
+                 }
+             }
+-            Some(B::Purge) => crate::open_purge(),
+-            Some(B::CloseBar) => crate::close_bar(), // quits the bar, brings the Windows taskbar back
++            Some(Entry::Standard(B::Purge)) => crate::open_purge(),
++            Some(Entry::Standard(B::CloseBar)) => crate::close_bar(), // quits the bar, brings the Windows taskbar back
++            None => {}
+         }
+     });
+ }
 diff --git a/plugins/topbar/src/mac.rs b/plugins/topbar/src/mac.rs
-index b5c70ff..bb1216d 100644
+index c5b469d..695555b 100644
 --- a/plugins/topbar/src/mac.rs
 +++ b/plugins/topbar/src/mac.rs
-@@ -942,6 +942,7 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
+@@ -1003,6 +1003,7 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
              let s = (app_rest * (0.7 + 0.3 * appear(key))).round();
              let lift = hop(key, !b.wins.is_empty(), att) * sc(4) as f32;
              let ic = match b.pin {
@@ -185,33 +172,7 @@ index b5c70ff..bb1216d 100644
                  Some(p) => PINS.with_borrow(|pins| pins.get(p).map_or(null_mut(), |p| p.icon)),
                  None => b.icon,
              };
-@@ -967,16 +968,19 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
-     // the right group: the same pieces as the other styles, soft washes for hover
-     let (top, bot) = (sc(6), h - sc(6));
-     let cell = |x: i32, w: i32| RECT { left: x, top, right: x + w, bottom: bot };
--    let open_tf = IsWindowVisible(TRAYFLY.get()) != 0;
--    wash(dc, cell(l.apps.0, sc(24)), lit(TAPP, hot == TAPP || open_tf), sc(8));
--    let turn = ease(hv(TF_KEY, open_tf));
--    let cc = cell(l.apps.0, sc(24));
--    chevron(dc, (cc.left + cc.right) / 2, mid, icon_sc(5), 180.0 + 180.0 * turn, mix(ink, pal().accent, turn));
-+    let chevron_visible = tray::chevron_shown();
-+    if chevron_visible {
-+        let open_tf = IsWindowVisible(TRAYFLY.get()) != 0;
-+        wash(dc, cell(l.apps.0, sc(24)), lit(TAPP, hot == TAPP || open_tf), sc(8));
-+        let turn = ease(hv(TF_KEY, open_tf));
-+        let cc = cell(l.apps.0, sc(24));
-+        chevron(dc, (cc.left + cc.right) / 2, mid, icon_sc(5), 180.0 + 180.0 * turn, mix(ink, pal().accent, turn));
-+    }
-     let bar = bar_idx();
-     TAPPS.with_borrow(|t| {
-         for (k, &ix) in bar.iter().enumerate() {
-             let (i, ti) = (k + 1, &t[ix]);
--            let x = l.apps.0 + i as i32 * sc(24);
-+            let x = l.apps.0 + tray::tray_slot(k, chevron_visible) as i32 * sc(24);
-             wash(dc, cell(x, sc(24)), lit(TAPP + i as i32, hot == TAPP + i as i32), sc(8));
-             if !ti.icon.is_null() {
-                 let size = icon_sc(16);
-@@ -986,6 +990,13 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
+@@ -1053,6 +1054,13 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
      });
      SelectObject(dc, f_txt);
      widgets::paint(dc, l.wid.0, top, bot);

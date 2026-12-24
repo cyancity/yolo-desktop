@@ -1,8 +1,8 @@
 diff --git a/plugins/topbar/src/fullscreen.rs b/plugins/topbar/src/fullscreen.rs
-index 194c774..4b0289a 100644
+index 83155b6..36edfea 100644
 --- a/plugins/topbar/src/fullscreen.rs
 +++ b/plugins/topbar/src/fullscreen.rs
-@@ -208,6 +208,43 @@ pub(crate) unsafe fn front_covers(bar_wnd: HWND, bar: [i32; 4]) -> bool {
+@@ -252,6 +252,43 @@ pub(crate) unsafe fn front_covers(bar_wnd: HWND, bar: [i32; 4]) -> bool {
      in_the_way(&String::from_utf16_lossy(&cls[..n]), IsZoomed(fg) != 0, [r.left, r.top, r.right, r.bottom], bar)
  }
  
@@ -25,7 +25,7 @@ index 194c774..4b0289a 100644
 +// The entire bottom pixel still reveals the dock. Blank space beside it
 +// must not pin it open when the pointer leaves the actual capsule.
 +fn capsule_over(x: i32, y: i32, sh: i32, bar: [i32; 4], shown: bool) -> bool {
-+    y == sh - 1 || (shown && x >= bar[0] && x < bar[2] && y >= bar[1] && y < bar[3])
++    y >= sh - 1 || (shown && x >= bar[0] && x < bar[2] && y >= bar[1] && y < bar[3])
 +}
 +
 +#[cfg(test)]
@@ -43,22 +43,22 @@ index 194c774..4b0289a 100644
 +    }
 +}
 +
- /// Where the shown primary bar is.
+ /// Where the shown main bar is.
  pub(super) unsafe fn bar_area() -> [i32; 4] {
      if vert() {
-@@ -237,7 +274,10 @@ pub(super) unsafe fn fs_update(hwnd: HWND) {
-     let sh = GetSystemMetrics(SM_CYSCREEN);
-     let sw = GetSystemMetrics(SM_CXSCREEN);
-     let on_primary = pt.x >= 0 && pt.x < sw && pt.y >= 0 && pt.y < sh;
--    let over = (on_primary && if vert() {
+@@ -298,7 +335,10 @@ pub(super) unsafe fn fs_update(hwnd: HWND) {
+     let (sw, sh) = (mr - ml, mb - mt);
+     let (left, top) = (ml, mt);
+     let on_main = on_primary(pt.x - ml, pt.y - mt, sw, sh);
+-    let over = (on_main && if vert() {
 +    let capsule = dock_glass::selected() && !vert() && !at_top();
-+    let over = (on_primary && if capsule {
-+        capsule_over(pt.x, pt.y, sh, bar_area(), BAR_P.get() > 0.0)
++    let over = (on_main && if capsule {
++        capsule_over(pt.x, pt.y, mb, bar_area(), BAR_P.get() > 0.0)
 +    } else if vert() {
-         if i18n::style::side() == i18n::style::Side::Left { pt.x <= 0 || (pt.x < bar_h() && BAR_P.get() > 0.0) } else { pt.x >= sw - 1 || (pt.x >= sw - bar_h() && BAR_P.get() > 0.0) }
-     } else if at_top() { pt.y <= 0 || (pt.y < bar_h() && BAR_P.get() > 0.0) } else { pt.y >= sh - 1 || (pt.y >= sh - bar_h() - dock_gap() && BAR_P.get() > 0.0) }) || shelf::under(pt);
+         if i18n::style::side() == i18n::style::Side::Left { pt.x <= left || (pt.x < left + bar_h() && BAR_P.get() > 0.0) } else { pt.x >= left + sw - 1 || (pt.x >= left + sw - bar_h() && BAR_P.get() > 0.0) }
+     } else if at_top() { pt.y <= top || (pt.y < top + bar_h() && BAR_P.get() > 0.0) } else { pt.y >= top + sh - 1 || (pt.y >= top + sh - bar_h() - dock_gap() && BAR_P.get() > 0.0) }) || shelf::under(pt);
      if mac_dock() {
-@@ -246,7 +286,10 @@ pub(super) unsafe fn fs_update(hwnd: HWND) {
+@@ -307,7 +347,10 @@ pub(super) unsafe fn fs_update(hwnd: HWND) {
      let mac_cov = mac_dock() && mac::covered(hwnd);
      let hides = mac_cov || match i18n::style::autohide_mode() {
          i18n::style::AutoHide::Always => true,

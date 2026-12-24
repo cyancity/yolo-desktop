@@ -1,8 +1,8 @@
 diff --git a/plugins/topbar/src/buttons.rs b/plugins/topbar/src/buttons.rs
-index e68bf43..a1309a4 100644
+index 8b3353e..6adf593 100644
 --- a/plugins/topbar/src/buttons.rs
 +++ b/plugins/topbar/src/buttons.rs
-@@ -620,7 +620,7 @@ pub(super) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
+@@ -659,7 +659,7 @@ pub(super) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
      };
      let first = || slot_key(0, lead_keys(), opt(Opt::StartFirst) != 0, sl);
      if x >= l.apps.0 {
@@ -104,10 +104,10 @@ index 2adb2a3..5953336 100644
                      s.folded = false;
 diff --git a/plugins/topbar/src/favorites.rs b/plugins/topbar/src/favorites.rs
 new file mode 100644
-index 0000000..3333304
+index 0000000..07ce704
 --- /dev/null
 +++ b/plugins/topbar/src/favorites.rs
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,240 @@
 +//! Favorites share the native tray registrations and stay outside the palette.
 +use super::*;
 +pub(super) const FIRST: i32 = -850;
@@ -313,6 +313,7 @@ index 0000000..3333304
 +    fn order_dedupe_and_hidden() {
 +        let icon = |key: &str, hidden| TIcon {
 +            hwnd: null_mut(),
++            pid: 0,
 +            uid: 1,
 +            guid: [0; 16],
 +            icon: null_mut(),
@@ -361,10 +362,10 @@ index 749f6a5..515b0ad 100644
          let (line_y, rail_y) = if label_only { (75, 101) } else { (70, 86) };
          badge(dc, m, sc(21), top, sc(36), fonts, accent);
 diff --git a/plugins/topbar/src/main.rs b/plugins/topbar/src/main.rs
-index 80095f3..0c78c63 100644
+index 87a69cb..b7bc936 100644
 --- a/plugins/topbar/src/main.rs
 +++ b/plugins/topbar/src/main.rs
-@@ -55,7 +55,8 @@ mod custom_island;
+@@ -65,7 +65,8 @@ mod custom_island;
  mod menubar;
  mod dock_scene;
  mod dock_wake;
@@ -374,7 +375,7 @@ index 80095f3..0c78c63 100644
  mod island; // the Dynamic Island: a collapsible pill / notch at the top of the screen
  mod dock_glass;
  mod thumbs;
-@@ -622,6 +623,7 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
+@@ -711,6 +712,7 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
          }
          // left: the language picker; right: straight to the next one (Win+Space is explorer's, gone under rs-shell)
          DRAWER => menubar::drawer_click(left),
@@ -382,7 +383,7 @@ index 80095f3..0c78c63 100644
          POCKET => menubar::toggle(),
          DOUBAO_IME => { let _ = i18n::launch::program(DOUBAO_SETTINGS); }
          LANG if left => lang_menu(BAR.load(Relaxed) as HWND),
-@@ -776,6 +778,7 @@ unsafe fn tip_cx(l: &Layout, h: i32) -> i32 {
+@@ -906,6 +908,7 @@ unsafe fn tip_cx(l: &Layout, h: i32) -> i32 {
          SEARCH | TASKVIEW if mac_dock() => mac::lead_cx(h),
          BELL => mac::bell_x(l) + mac::bell_w() / 2,
          SEARCH | TASKVIEW => l.lead_pos(h).unwrap_or(l.x0) + l.bw / 2,
@@ -390,7 +391,7 @@ index 80095f3..0c78c63 100644
          DRAWER => l.apps.0+menubar::folder_width()/2,
          POCKET => l.apps.1-menubar::button_width()/2,
          CLOCK => (l.clock.0 + l.clock.1) / 2,
-@@ -866,6 +869,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -1057,6 +1060,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
          }
          WM_PAINT => paint(hwnd),
          WM_ERASEBKGND => return 1,
@@ -399,7 +400,7 @@ index 80095f3..0c78c63 100644
          WM_TIMER if wp == 41 => mac::width_step(hwnd),
          WM_TIMER if wp == 43 => {
 diff --git a/plugins/topbar/src/menubar.rs b/plugins/topbar/src/menubar.rs
-index 5fcd2e1..2851a59 100644
+index 1c5afbd..2d6b085 100644
 --- a/plugins/topbar/src/menubar.rs
 +++ b/plugins/topbar/src/menubar.rs
 @@ -5,7 +5,6 @@ thread_local! {
@@ -650,52 +651,100 @@ index 0000000..4a01b8a
 +    }
 +}
 diff --git a/plugins/topbar/src/popups.rs b/plugins/topbar/src/popups.rs
-index c044b33..1bc122e 100644
+index 1c02b85..dc8a433 100644
 --- a/plugins/topbar/src/popups.rs
 +++ b/plugins/topbar/src/popups.rs
-@@ -377,6 +377,7 @@ pub(super) unsafe fn tip_text(h: i32) -> String {
+@@ -966,6 +966,7 @@ pub(super) unsafe fn tip_text(h: i32) -> String {
          KEYB => t!("Сенсорная клавиатура", "Touch keyboard", ja: "タッチ キーボード", pt: "Teclado virtual", zh: "触摸键盘", es: "Teclado táctil", de: "Touchtastatur", fr: "Clavier tactile", tr: "Dokunmatik klavye", tw: "觸控式鍵盤", ko: "터치 키보드").into(),
-         0 => "Start".into(),
+         0 => t!("Start", "Start", tw: "開始").into(),
          DRAWER => "桌面抽屉".into(),
 +        favorites::FIRST..=favorites::LAST => favorites::tip(h),
          POCKET => "系统托盘".into(),
-         TAPP => "Hidden icons".into(),
-         GEAR => t!("Настройки панели", "Bar settings", ja: "バーの設定", pt: "Configurações da barra", zh: "任务栏设置", es: "Configuración de la barra", de: "Leisteneinstellungen", fr: "Paramètres de la barre", tr: "Çubuk ayarları", tw: "工作列設定", ko: "작업 표시줄 설정").into(),
+         TAPP => t!("Hidden icons", "Hidden icons", tw: "隱藏的圖示").into(),
+         GEAR if crate::winrust_settings().is_some() => t!("Настройки WinRust", "WinRust Settings", ja: "WinRust の設定", pt: "Configurações do WinRust", zh: "WinRust 设置", es: "Configuración de WinRust", de: "WinRust-Einstellungen", fr: "Paramètres de WinRust", tr: "WinRust ayarları", tw: "WinRust 設定", ko: "WinRust 설정").into(),
 diff --git a/plugins/topbar/src/quick.rs b/plugins/topbar/src/quick.rs
-index 2dedef7f0b984552c3d2b63fe567345b7a5ca82d..4a8b166b73301dd83837f475af8bccb4d8dde5d0 100644
-GIT binary patch
-delta 672
-zcmb7>zfM#^6vjh<!i7dK3N{{s!CkYtKq=&!-PjPwCDAQtAe-5{2X<ioIcH{90tO4-
-zVB&k2(9=`e*!U9q2F_f-09Kyz%bD-|zHhF6j(z<x_U*iV262{`p$&$4!agYG_z*#Q
-z;w2ctj?n@+E(GY2BH)go)XG^c2u1@`wPcVcn(T1Z*Q08IcpohRQ{a_F!CbT+Mooj$
-z&_i$ogwk6(jmiNb5!WgUzdKJS*bw{SQ|sNhIW^(3)ts!j!mrle<2>(ZZ%bTT+eU|s
-zFzmLUPf~huaoYYc6?R*-Gs#>z0GToBO7H3oIQffsgW1s%VHok^O#<V4g3|yPcw#*f
-z(JWJBv~|$)4pb!O5(QV7Jv7=vG*yz@0MPM=#t4)tl~&?7x>h_~9RO){@G6!gba`~&
-zDgo86i*EqmzxjhKg2YX#BL5Q|^0(o;n4N#P?zCef&sS<;b@NGBC}tmZo7Kr?H*6Fy
-z!kf+MmrF}AlM@&(a9MBU`StDWt{Baq&D`n<B(Ge8kgto><9{)~{}^%M<nz4(yGi5w
-VVX;_GNy1fO!?~QhSl|9K{|72#;zR%d
-
-delta 1033
-zcma)5%Wl&^6jf2#1Q1lTND-}i(?zkX$Zf-8F>OF@5$`mqS`-!tYZBiiR{fG^LQ>)q
-zkXW%Db<Zaty5tMkAXvbLe_+K2a2+RAXg7G{vFFY?_ndR*@aM#rUlSkSnMXG_ADv^1
-zi;(jSF02R}nr=A45`l*n_iZii#?UoFm+w1%6R5Cj$cWeX3=y=WI;xVHRiDb2)z`{W
-zKLf*u%CymuIQ~y;D*P8aSKJwJFjkf=jC37(#|$3rd8n1pc6g76q2<_2&2PUrI^2Gf
-z?Pr#kmtmJjO_U&8j)0^Yi~wJv4^D&rAvE2f#$E6d1P~~M6ZlX=H}IPRWB?p$QP2?>
-z87Ueau~F>FAcVT>pfADW```x>up0&ff%~vi+TA3ql>wNM3EMSIv_ong8b0_akqfly
-zf#)U8);*hnbG<;a)a=rdTG*O9p9)?Z$W&94Z&jr_S#=W?shA>>`n-t|r9>DO3Gubq
-zi@`JQqufbV2-*zxG=03pb%cz^{G*`Mw>#$Cv7w{rjE0k>E@BXd`o2A_u9{O5pz>xe
-z2gM?c64^?{==w3hfxf0LZd}ReP#kuvUROV>KhG-4o}W=aa#NEDhx#xx+kg6yu`2P9
-zzou`OsBPY)@nWoZkN&1R)jU)JA=6EyuWHFME0xW1sbp^5JxDzob)CEun>s{32BFm>
-zE|Ia0W23fEj=~nU#YWU0<obZn7sw-Fg_8WtgOE03v}Vk2yDs^6nuBI1*GcY2T9Mp`
-zkt0OmOQ*4~Ee=Vsi&oIkIyAQ@j5|wXK%uWZ&K8ElKy7<m)>}YB0X<lO;%!(h<e@NF
-ztmeTQEN;NT8XcQq<IZTE6W-*>1}>m2oL88K5ySdAtlpxGvQOsK`%Ba6_w#FKE@b`!
-DGXF=t
-
+index e3c17cf..32a25b3 100644
+--- a/plugins/topbar/src/quick.rs
++++ b/plugins/topbar/src/quick.rs
+@@ -435,6 +435,12 @@ pub(crate) fn preferred_session(manager: &Manager) -> Option<Session> {
+             s.GetPlaybackInfo().and_then(|i|i.PlaybackStatus()).is_ok_and(|v|v==Status::Playing)
+                 && s.SourceAppUserModelId().is_ok_and(|id|Source::identify(&id.to_string())!=Source::Other)
+         }) {return Some(native);}
++        // A paused native music player still owns its controls when
++        // Windows considers an unrelated video to be the current session.
++        if let Some(saved)=all.clone().find(|s| {
++            s.GetPlaybackInfo().and_then(|p|p.PlaybackStatus()).is_ok_and(|v|v==Status::Paused)
++                && s.SourceAppUserModelId().is_ok_and(|id|Source::identify(&id.to_string())==Source::Netease)
++        }) {return Some(saved);}
+     }
+     choose(manager.GetCurrentSession().ok(), displayed_session(), all, |s| {
+         s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|v| v == Status::Playing)
+@@ -491,10 +497,22 @@ pub(crate) fn read_selected(selected: Option<Session>) {
+     });
+     use crate::island::personal::{prefs,Source,netease};
+     let mut m=m;
+-    if prefs().enabled && !m.as_ref().is_some_and(|x| x.playing && x.track.source!=Source::Other)
+-        && let Some((title,artist,track,playing))=netease::snapshot()
+-        && (playing || !m.as_ref().is_some_and(|x| x.playing || x.track.source!=Source::Other)) {
+-        m=Some(Media{app_id: String::new(), pos: 0, len: 0, at: wall_ms(), session:None,title,artist,track,playing});
++    if prefs().enabled {
++        match m.as_mut() {
++            // Some versions publish a usable transport but no timeline.
++            // Keep the session. Supplement only a matching song's clock.
++            Some(native) if native.track.source==Source::Netease => {
++                if native.track.total==0
++                    && let Some((title,_,clock,_))=netease::snapshot()
++                    && title.trim()==native.title.trim() {
++                    native.track=clock;
++                }
++            }
++            Some(native) if native.track.source==Source::Qq => {}
++            _ => if let Some((title,artist,track,playing))=netease::snapshot() {
++                m=Some(Media{app_id: String::new(), pos: 0, len: 0, at: wall_ms(), session:None,title,artist,track,playing});
++            }
++        }
+     }
+     *MEDIA.lock().unwrap() = m;
+ }
+@@ -909,33 +927,3 @@ mod tests {
+         assert!(super::ras_up().iter().all(|n| !n.is_empty()));
+     }
+ }
+-
+-/// Target this player even if the global media session belongs to a browser.
+-/// The desktop client may not expose an SMTC session.
+-pub(super) fn netease_command(cmd: i32) {
+-    std::thread::spawn(move || {
+-        use crate::island::personal::Source;
+-        unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
+-        let target = manager().and_then(|m| m.GetSessions().ok()).and_then(|list| {
+-            (0..list.Size().unwrap_or(0)).filter_map(|i| list.GetAt(i).ok())
+-                .find(|s| s.SourceAppUserModelId().is_ok_and(|id| Source::identify(&id.to_string()) == Source::Netease))
+-        });
+-        if let Some(s) = target {
+-            let _ = match cmd {
+-                0 => s.TrySkipPreviousAsync().and_then(|a| a.join()),
+-                2 => s.TrySkipNextAsync().and_then(|a| a.join()),
+-                _ => s.TryTogglePlayPauseAsync().and_then(|a| a.join()),
+-            };
+-        } else {
+-            unsafe {
+-                use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_APPCOMMAND};
+-                let w = FindWindowW(crate::wide("OrpheusBrowserHost").as_ptr(), std::ptr::null());
+-                if !w.is_null() && Source::identify(&crate::exe_of(w)) == Source::Netease {
+-                    let command = match cmd { 0 => 12, 2 => 11, _ => 14 };
+-                    PostMessageW(w, WM_APPCOMMAND, w as usize, command << 16);
+-                }
+-            }
+-        }
+-        crate::island::poll_media();
+-    });
+-}
 diff --git a/plugins/topbar/src/tray.rs b/plugins/topbar/src/tray.rs
-index 261ec2a..8e61f4c 100644
+index 2ac9001..a8519cf 100644
 --- a/plugins/topbar/src/tray.rs
 +++ b/plugins/topbar/src/tray.rs
-@@ -425,14 +425,13 @@ thread_local! {
+@@ -593,15 +593,14 @@ thread_local! {
  
  /// Posts the same messages explorer would for a click on the icon; the app shows its own window or menu.
  pub(crate) unsafe fn tray_click(t: (HWND, u32, u32, u32), left: bool) {
@@ -707,13 +756,15 @@ index 261ec2a..8e61f4c 100644
  }
  pub(super) unsafe fn native_tray_click(t: (HWND, u32, u32, u32), left: bool) {
      let (hwnd, uid, cb, ver) = t;
+-    if cb == 0 || hwnd.is_null() {
 +    // Qt 6 expects packed v4 notifications even if SETVERSION was lost.
 +    let qt = cb != 0 && favorites::telegram(hwnd, left);
 +    let ver = if qt { 4 } else { ver };
-     if cb == 0 {
++    if cb == 0 {
          return;
      }
-@@ -458,6 +457,11 @@ pub(super) unsafe fn native_tray_click(t: (HWND, u32, u32, u32), left: bool) {
+     let mut pid = 0u32;
+@@ -626,6 +625,11 @@ pub(super) unsafe fn native_tray_click(t: (HWND, u32, u32, u32), left: bool) {
      if double {
          LAST_CLICK.set((0, 0, 0)); // a third click starts a new pair
      }
@@ -725,17 +776,17 @@ index 261ec2a..8e61f4c 100644
      match (left, ver >= 3) {
          (true, v3) => {
              [WM_LBUTTONDOWN, WM_LBUTTONUP].into_iter().for_each(post);
-@@ -485,7 +489,8 @@ pub(crate) fn bar_idx() -> Vec<usize> {
-             slots.sort_by_key(|&i| pins.iter().position(|key| *key == t[i].key));
-         }
+@@ -648,7 +652,8 @@ pub(crate) fn bar_idx() -> Vec<usize> {
+         // the saved list is also the order (#821); icons not in it keep the order they registered in, after the others
+         v.sort_by_key(|&i| shown.as_ref().and_then(|s| s.iter().position(|k| *k == t[i].key)).unwrap_or(usize::MAX));
          if menubar::on() {
--            slots.retain(|&i| t[i].key!="deskfold.exe");
-+            let direct=favorites::indices();
-+            slots.retain(|&i| t[i].key!="deskfold.exe" && !direct.contains(&i));
-             slots.truncate(menubar::capacity());
+-            v.retain(|&i| t[i].key != "deskfold.exe");
++            let direct = favorites::indices();
++            v.retain(|&i| t[i].key != "deskfold.exe" && !direct.contains(&i));
+             v.truncate(menubar::capacity());
          }
-         slots
-@@ -527,7 +532,8 @@ pub(crate) fn tray_slot(k: usize, chevron: bool) -> usize {
+         v
+@@ -713,7 +718,8 @@ pub(crate) fn tray_slot(k: usize, chevron: bool) -> usize {
  
  /// Indices into TAPPS of the icons only the flyout shows (everything not kept on the bar).
  pub(crate) fn over_idx() -> Vec<usize> {

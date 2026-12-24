@@ -1,0 +1,109 @@
+diff --git a/stage_mgr_go/internal/winapi/monitor.go b/stage_mgr_go/internal/winapi/monitor.go
+index 8cc72fe..a7114d6 100644
+--- a/stage_mgr_go/internal/winapi/monitor.go
++++ b/stage_mgr_go/internal/winapi/monitor.go
+@@ -33,6 +33,7 @@ type monitorInfoEx struct {
+ }
+ 
+ const (
++	monitorDefaultToNull    = 0
+ 	monitorDefaultToNearest = 2
+ 	monitorInfoPrimary      = 1
+ )
+@@ -121,24 +122,40 @@ func VirtualScreen() Rect {
+ 	return Rect{x, y, x + m(smW), y + m(smH)}
+ }
+ 
++var rectMu sync.Mutex
++var rectList []Rect
++var rectCallback = syscall.NewCallback(func(_, _ uintptr, rc *Rect, _ uintptr) uintptr {
++	if rc != nil {
++		rectList = append(rectList, *rc)
++	}
++	return 1
++})
++
++func monitorRects() []Rect {
++	rectMu.Lock()
++	rectList = nil
++	procEnumDisplayMonitors.Call(0, 0, rectCallback, 0)
++	out := rectList
++	rectList = nil
++	rectMu.Unlock()
++	return out
++}
++
+ // OnAnyMonitor reports whether a rectangle overlaps a display.
++// Uses MonitorFromRect directly to avoid enumerating monitors and querying DPI
++// on every window check (which can block on shcore/DWM during display changes).
+ func OnAnyMonitor(r Rect) bool {
+-	for _, m := range Monitors() {
+-		if m.Monitor.Intersects(r) {
+-			return true
+-		}
++	if r.Empty() {
++		return false
+ 	}
+-	return false
++	h, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&r)), monitorDefaultToNull)
++	return h != 0
+ }
+ 
+ // MostlyOffscreen reports whether the displays show less than half of a
+ // rectangle.
+ func MostlyOffscreen(r Rect) bool {
+-	var areas []Rect
+-	for _, m := range Monitors() {
+-		areas = append(areas, m.Monitor)
+-	}
+-	return mostlyOutside(r, areas)
++	return mostlyOutside(r, monitorRects())
+ }
+ 
+ // mostlyOutside reports whether areas that do not overlap one another
+@@ -162,13 +179,13 @@ func mostlyOutside(r Rect, areas []Rect) bool {
+ // FitOnScreen moves a rectangle as little as it takes into the work area
+ // of its nearest display.
+ func FitOnScreen(r Rect) Rect {
+-	return fitInto(r, MonitorInfo(MonitorFromRect(r)).Work)
++	return fitInto(r, monitorInfo(MonitorFromRect(r)).Work)
+ }
+ 
+ // FitInto moves a rectangle as little as it takes into the work area of
+ // display m.
+ func FitInto(r Rect, m HMONITOR) Rect {
+-	return fitInto(r, MonitorInfo(m).Work)
++	return fitInto(r, monitorInfo(m).Work)
+ }
+ 
+ // fitInto moves r as little as it takes into area. One larger than area
+diff --git a/stage_mgr_go/internal/winapi/monitor_test.go b/stage_mgr_go/internal/winapi/monitor_test.go
+index 5a6c925..da5b1e9 100644
+--- a/stage_mgr_go/internal/winapi/monitor_test.go
++++ b/stage_mgr_go/internal/winapi/monitor_test.go
+@@ -47,3 +47,25 @@ func TestFitInto(t *testing.T) {
+ 		}
+ 	}
+ }
++
++func TestOnAnyMonitorAndRects(t *testing.T) {
++	rects := monitorRects()
++	if len(rects) == 0 {
++		t.Fatal("expected at least one display rect")
++	}
++	r := rects[0]
++	inside := Rect{Left: r.Left + 10, Top: r.Top + 10, Right: r.Left + 110, Bottom: r.Top + 110}
++	if !OnAnyMonitor(inside) {
++		t.Fatalf("expected %v to overlap primary display %v", inside, r)
++	}
++	if OnAnyMonitor(Rect{}) {
++		t.Fatal("empty rect must not report on any monitor")
++	}
++	far := Rect{Left: 900000, Top: 900000, Right: 900200, Bottom: 900200}
++	if OnAnyMonitor(far) {
++		t.Fatalf("far offscreen rect %v reported on monitor", far)
++	}
++	if !MostlyOffscreen(far) {
++		t.Fatalf("far offscreen rect %v should be mostly offscreen", far)
++	}
++}

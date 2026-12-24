@@ -1,0 +1,60 @@
+diff --git a/plugins/topbar/src/main.rs b/plugins/topbar/src/main.rs
+index 2860fee..9a61921 100644
+--- a/plugins/topbar/src/main.rs
++++ b/plugins/topbar/src/main.rs
+@@ -650,6 +650,15 @@ fn native_panel_routes() {
+     assert_eq!(native_panel(DOUBAO_IME,true,false),None);
+ }
+ 
++/// Use Windows quick settings and Settings pages for hardware controls.
++unsafe fn native_system_panel(uri: &str, left: bool) {
++    if left {
++        keys(&[VK_LWIN, 0x41]);
++    } else {
++        open(&wide(uri));
++    }
++}
++
+ unsafe fn click(h: i32, left: bool, mid: bool) {
+     if left { dock_wake::cancel(); }
+     liquid::note(&format!("click {h} left {left}"));
+@@ -657,7 +666,7 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
+         use NativePanel::*;
+         match panel {
+             Quick => keys(&[VK_LWIN, 0x41]),
+-            Mixer => keys(&[VK_LWIN, VK_CONTROL, 0x56]),
++            Mixer => open(&wide("ms-settings:sound")),
+             Bluetooth => open(&wide("ms-settings:bluetooth")),
+             Network => open(&wide("ms-settings:network-wifi")),
+             Power => open(&wide("ms-settings:powersleep")),
+@@ -718,26 +727,10 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
+         DOUBAO_IME => { let _ = i18n::launch::program(DOUBAO_SETTINGS); }
+         LANG if left => lang_menu(BAR.load(Relaxed) as HWND),
+         LANG => next_lang(BAR.load(Relaxed) as HWND, false),
+-        WIFI_I if left => fly::toggle_click(fly::Kind::Quick),
+-        VOL_I if dock() && !left => fly::toggle_click(fly::Kind::Wifi),
+-        WIFI_I => match net_right_click(quick::has_wifi()) {
+-            NetRightClick::WifiFlyout => fly::toggle_click(fly::Kind::Wifi),
+-            NetRightClick::SettingsMenu => {
+-                // right click with no wireless adapter: only Network settings (like Windows 11's Ethernet icon)
+-                let items = vec![
+-                    fly::MItem::new(t!("Параметры сети", "Network settings", ja: "ネットワーク設定", pt: "Configurações de rede", zh: "网络设置", es: "Configuración de red", de: "Netzwerkeinstellungen", fr: "Paramètres réseau", tr: "Ağ ayarları", tw: "網路設定")),
+-                ];
+-                fly::menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), WIFI_I), None, items, |_| {
+-                    open(&wide("ms-settings:network"));
+-                });
+-            }
+-        },
+-        // right click on the speaker: straight to the list of sound outputs
+-        VOL_I if !left => {
+-            fly::close_now();
+-            fly::output_menu(false);
+-        }
+-        VOL_I | BAT_I | DEV_I => fly::toggle_click(fly::Kind::Quick),
++        WIFI_I => native_system_panel("ms-settings:network-wifi", left),
++        VOL_I => native_system_panel("ms-settings:sound", left),
++        BAT_I => native_system_panel("ms-settings:powersleep", left),
++        DEV_I => native_system_panel("ms-settings:bluetooth", left),
+         CLOCK | BELL if left => fly::toggle_click(fly::Kind::Cal), // the notifications are under the calendar
+         CLOCK => clock_menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), CLOCK)), // right click: date and time and notifications (#126)
+         SHOWDESK if left => winrust_common::desktop::toggle(),

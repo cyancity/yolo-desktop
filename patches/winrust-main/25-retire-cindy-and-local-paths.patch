@@ -1,0 +1,245 @@
+diff --git a/common/src/bar_displays.rs b/common/src/bar_displays.rs
+index a8cf113..6c5b6ed 100644
+--- a/common/src/bar_displays.rs
++++ b/common/src/bar_displays.rs
+@@ -7,7 +7,7 @@ use std::{io, path::PathBuf};
+ use windows_sys::Win32::Graphics::Gdi::{DISPLAY_DEVICEW, EnumDisplayDevicesW};
+ 
+ fn file() -> Option<PathBuf> {
+-    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("topbar-hidden-monitors.txt"))
++    std::env::var_os("LOCALAPPDATA").map(|a| PathBuf::from(a).join("YoloDesktop").join("Bar").join("topbar-hidden-monitors.txt"))
+ }
+ 
+ /// The device path of the monitor that GDI display `gdi` (`\\.\DISPLAY2`, NUL-terminated) shows: the first active one, as a
+diff --git a/common/src/desktop.rs b/common/src/desktop.rs
+index 1c8450c..f4b84b7 100644
+--- a/common/src/desktop.rs
++++ b/common/src/desktop.rs
+@@ -162,7 +162,7 @@ fn on_primary(h: HWND) -> bool {
+ /// primary monitor's desktop only (the bar's choice). The menu, the bar's corner and the touchpad always use every
+ /// monitor.
+ fn primary_marker() -> Option<PathBuf> {
+-    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("winrust-desktop-primary.txt"))
++    std::env::var_os("LOCALAPPDATA").map(|a| PathBuf::from(a).join("YoloDesktop").join("Bar").join("winrust-desktop-primary.txt"))
+ }
+ 
+ /// True when the Show desktop shortcut works on the primary monitor only.
+diff --git a/common/src/live_wallpaper.rs b/common/src/live_wallpaper.rs
+index 44d1331..ecdd2f0 100644
+--- a/common/src/live_wallpaper.rs
++++ b/common/src/live_wallpaper.rs
+@@ -88,7 +88,7 @@ impl Live {
+ }
+ 
+ pub fn file() -> Option<PathBuf> {
+-    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(r"WinRust\wallpaper.txt"))
++    std::env::var_os("LOCALAPPDATA").map(|a| PathBuf::from(a).join(r"YoloDesktop\WinRust\wallpaper.txt"))
+ }
+ 
+ /// A picture was chosen as the wallpaper: it must not stay hidden behind a video.
+diff --git a/common/src/mods.rs b/common/src/mods.rs
+index 22d8642..67931df 100644
+--- a/common/src/mods.rs
++++ b/common/src/mods.rs
+@@ -22,7 +22,7 @@ pub enum Mod {
+ }
+ 
+ pub fn dir() -> Option<PathBuf> {
+-    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(r"WinRust\mods"))
++    std::env::var_os("LOCALAPPDATA").map(|a| PathBuf::from(a).join(r"YoloDesktop\WinRust\mods"))
+ }
+ 
+ /// Every mod line of every file, files in name order. Bad lines are skipped.
+@@ -129,7 +129,7 @@ pub const MAX_WIDGET_CHARS: usize = 40;
+ 
+ /// %LOCALAPPDATA%\WinRust\widgets.txt, shared between rs-launcher (writer) and topbar (reader).
+ pub fn widgets_file() -> Option<PathBuf> {
+-    std::env::var_os("LOCALAPPDATA").map(|a| PathBuf::from(a).join("WinRust").join(WIDGETS_FILE))
++    std::env::var_os("LOCALAPPDATA").map(|a| PathBuf::from(a).join(r"YoloDesktop\WinRust").join(WIDGETS_FILE))
+ }
+ 
+ /// Keeps the first non-empty trimmed line of each item, capped to `MAX_WIDGET_CHARS` characters and `MAX_WIDGETS` entries.
+diff --git a/common/src/search.rs b/common/src/search.rs
+index 02de159..2a082d6 100644
+--- a/common/src/search.rs
++++ b/common/src/search.rs
+@@ -231,7 +231,7 @@ pub fn parse_excludes(text: &str) -> Vec<Exclude> {
+ }
+ 
+ pub fn exclude_file() -> Option<PathBuf> {
+-    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(r"WinRust\search-exclude.txt"))
++    std::env::var_os("LOCALAPPDATA").map(|a| PathBuf::from(a).join(r"YoloDesktop\WinRust\search-exclude.txt"))
+ }
+ 
+ /// The user's exclusions, read on every search: a few lines, and an edit applies at once.
+@@ -282,7 +282,7 @@ pub fn ask_excluding(d: char, q: &str, rules: &[Exclude]) -> Option<io::Result<S
+ 
+ /// Results the user pinned from the search card's right-click menu: %APPDATA%\WinRust\search-pins.txt, one path per line.
+ pub fn pins_file() -> Option<PathBuf> {
+-    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(r"WinRust\search-pins.txt"))
++    std::env::var_os("LOCALAPPDATA").map(|a| PathBuf::from(a).join(r"YoloDesktop\WinRust\search-pins.txt"))
+ }
+ 
+ pub fn pins() -> Vec<String> {
+diff --git a/common/src/settings.rs b/common/src/settings.rs
+index 854e3d2..88ab23a 100644
+--- a/common/src/settings.rs
++++ b/common/src/settings.rs
+@@ -370,7 +370,7 @@ fn own_exe() -> Option<std::path::PathBuf> {
+ /// `%APPDATA%\winrust-settings-native.txt`: when it exists, Win+I and every `ms-settings:` address open Windows' own
+ /// Settings instead of rust-settings (the bar's "Win+I opens" choice).
+ fn native_marker() -> Option<std::path::PathBuf> {
+-    std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join("winrust-settings-native.txt"))
++    std::env::var_os("LOCALAPPDATA").map(|a| std::path::PathBuf::from(a).join(r"YoloDesktop\WinRust\winrust-settings-native.txt"))
+ }
+ 
+ /// True when Windows' own Settings is chosen over rust-settings.
+diff --git a/common/src/shortcuts.rs b/common/src/shortcuts.rs
+index 00aa423..0b6b116 100644
+--- a/common/src/shortcuts.rs
++++ b/common/src/shortcuts.rs
+@@ -400,14 +400,14 @@ pub fn file() -> Option<PathBuf> {
+     if let Some(p) = std::env::var_os("WINRUST_SHORTCUTS") {
+         return Some(p.into());
+     }
+-    std::env::var_os("APPDATA").or_else(|| std::env::var_os("ProgramData")).map(|p| PathBuf::from(p).join("WinRust").join("shortcuts.txt"))
++    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join(r"YoloDesktop\WinRust\shortcuts.txt"))
+ }
+ 
+ fn legacy_launcher_file() -> Option<PathBuf> {
+     if std::env::var_os("WINRUST_SHORTCUTS").is_some() {
+         return None;
+     }
+-    std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("launcher-hotkey.txt"))
++    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join(r"YoloDesktop\WinRust\launcher-hotkey.txt"))
+ }
+ 
+ /// Migrates `%APPDATA%\launcher-hotkey.txt` (including `off`) into `shortcuts.txt` once, then removes the old file.
+diff --git a/common/src/usage.rs b/common/src/usage.rs
+index 264f9b7..483b353 100644
+--- a/common/src/usage.rs
++++ b/common/src/usage.rs
+@@ -14,7 +14,7 @@ const FILE: &str = "topbar-usage.txt";
+ const RECHECK: Duration = Duration::from_secs(1);
+ 
+ pub fn file() -> PathBuf {
+-    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join(FILE)
++    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("YoloDesktop").join("Bar").join(FILE)
+ }
+ 
+ /// The counts in the file's text; lines that do not parse are skipped.
+diff --git a/plugins/topbar/src/clock.rs b/plugins/topbar/src/clock.rs
+index 7f105a3..77c3a3b 100644
+--- a/plugins/topbar/src/clock.rs
++++ b/plugins/topbar/src/clock.rs
+@@ -99,7 +99,7 @@ fn seconds_change_time_without_changing_date() {
+ /// time); absent or not a whole number from -12 to 14 = the system's local time. clock-24h.txt: "1" = 24-hour HH:mm,
+ /// "0" = the locale's format; absent = 24-hour when a fixed offset is set, the locale's format otherwise.
+ pub(super) fn clock_cfg_file(name: &str) -> Option<PathBuf> {
+-    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join(name))
++    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YoloDesktop").join("WinRust").join(name))
+ }
+ 
+ pub(super) fn clock_offset_of(s: &str) -> Option<i32> {
+diff --git a/plugins/topbar/src/fly/tiles.rs b/plugins/topbar/src/fly/tiles.rs
+index cf8f067..8d0a537 100644
+--- a/plugins/topbar/src/fly/tiles.rs
++++ b/plugins/topbar/src/fly/tiles.rs
+@@ -75,7 +75,7 @@ pub(super) unsafe fn spinner(dc: HDC, b: RECT, color: u32, angle: f32) {
+ 
+ pub(super) fn order_file() -> std::path::PathBuf {
+     // the glass style's panel has places of two kinds, so its order is its own
+-    std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("YoloDesktop").join(if crate::mac() { r"WinRust\tiles-oxid.txt" } else { r"WinRust\tiles.txt" })
++    std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("YoloDesktop").join(if crate::mac() { r"WinRust\tiles-oxid.txt" } else { r"WinRust\tiles.txt" })
+ }
+ 
+ // ---------- the Control Center of the glass style ----------
+diff --git a/plugins/topbar/src/rem.rs b/plugins/topbar/src/rem.rs
+index ce3727a..232a356 100644
+--- a/plugins/topbar/src/rem.rs
++++ b/plugins/topbar/src/rem.rs
+@@ -12,7 +12,7 @@ pub struct Rem {
+ static LIST: LazyLock<Mutex<Vec<Rem>>> = LazyLock::new(|| Mutex::new(load()));
+ 
+ fn file() -> std::path::PathBuf {
+-    std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("YoloDesktop").join("topbar-reminders.txt")
++    std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("YoloDesktop").join("Bar").join("topbar-reminders.txt")
+ }
+ 
+ fn load() -> Vec<Rem> {
+diff --git a/plugins/topbar/src/settings.rs b/plugins/topbar/src/settings.rs
+index 5e1cff8..7e137c2 100644
+--- a/plugins/topbar/src/settings.rs
++++ b/plugins/topbar/src/settings.rs
+@@ -175,7 +175,7 @@ unsafe fn reset_section(h: HWND, s: usize) {
+         6 => off!(Opt::NoSnip, Opt::ShotAlways, Opt::PrtScRegion, Opt::ShotNoClip, Opt::ShotNoFile, Opt::ShotFormat, Opt::ShotQuality, Opt::ShotUpload, Opt::ShotKey),
+         7 => {
+             // the default is Windows' own display language: the choice file goes away, the reload follows Windows
+-            if let Some(f) = std::env::var_os("ProgramData").map(|p| std::path::PathBuf::from(p).join("WinRust").join("lang.txt")) {
++            if let Some(f) = i18n::style::data_file("lang.txt") {
+                 _ = std::fs::remove_file(f);
+             }
+             i18n::reload_lang();
+diff --git a/plugins/topbar/src/shared.rs b/plugins/topbar/src/shared.rs
+index d056b89..34a40ae 100644
+--- a/plugins/topbar/src/shared.rs
++++ b/plugins/topbar/src/shared.rs
+@@ -1,22 +1,3 @@
+-//! topbar: the look files in %ProgramData%\WinRust. The bar runs elevated, so the ones it creates are read-only to the
+-//! user's other programs; Settings (rust-settings) changes the look too, so users may write them (write only: not delete).
++//! topbar: per-user look files live under %LOCALAPPDATA%\YoloDesktop\WinRust, so no system-wide ACL grant is needed.
+ 
+-pub(crate) fn let_users_write() {
+-    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle, process::CommandExt};
+-    use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, GetFileInformationByHandle};
+-    let Some(dir) = winrust_common::style::data_dir() else { return };
+-    let icacls = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default()).join(r"System32\icacls.exe");
+-    std::thread::spawn(move || {
+-        for name in winrust_common::style::SHARED_FILES {
+-            let f = dir.join(name);
+-            // a plain file with one name only: never through a symlink or a hard link. The handle stays open (no delete
+-            // sharing) while icacls runs, so the name cannot be swapped for a link in between.
+-            let Ok(held) = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT).open(&f) else { continue };
+-            let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+-            let read = unsafe { GetFileInformationByHandle(held.as_raw_handle() as _, &mut info) } != 0;
+-            if read && info.nNumberOfLinks == 1 && info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 && held.metadata().is_ok_and(|m| m.is_file()) {
+-                let _ = std::process::Command::new(&icacls).arg(&f).args(["/grant", "*S-1-5-32-545:(W)"]).creation_flags(0x0800_0000 /* CREATE_NO_WINDOW */).output();
+-            }
+-        }
+-    });
+-}
++pub(crate) fn let_users_write() {}
+diff --git a/plugins/topbar/src/tray.rs b/plugins/topbar/src/tray.rs
+index ec6ea73..ac50fef 100644
+--- a/plugins/topbar/src/tray.rs
++++ b/plugins/topbar/src/tray.rs
+@@ -146,24 +146,15 @@ pub(crate) unsafe fn sync_host() {
+ 
+ // Local visual overrides only. Keep the original shell callback and identity.
+ unsafe fn personal_icon(key: &str, original: HICON) -> HICON {
+-    if !matches!(key, "cindy.exe" | "yolo-panel-desktop.exe") {
++    if key != "yolo-panel-desktop.exe" {
+         return CopyIcon(original);
+     }
+     if let Some(root) = std::env::var_os("LOCALAPPDATA") {
+-        let dir = std::path::PathBuf::from(&root).join("YoloDesktop").join(r"WinRust\Tray");
++        let file = std::path::PathBuf::from(root).join(r"YoloDesktop\WinRust\Tray\panel.ico");
+         let size = icon_sc(16).clamp(16, 96);
+-        if key == "cindy.exe" && dir.join("cindy-original").exists() {
+-            let exe = std::path::PathBuf::from(root).join(r"Programs\Cindy\Cindy.exe");
+-            let mut icon = null_mut();
+-            if PrivateExtractIconsW(wide(&exe.to_string_lossy()).as_ptr(), 0, size, size, &mut icon, null_mut(), 1, 0) == 1 && !icon.is_null() {
+-                return icon;
+-            }
+-        } else if key == "yolo-panel-desktop.exe" {
+-            let file = dir.join("panel.ico");
+-            let icon = LoadImageW(null_mut(), wide(&file.to_string_lossy()).as_ptr(), IMAGE_ICON, size, size, LR_LOADFROMFILE);
+-            if !icon.is_null() {
+-                return icon;
+-            }
++        let icon = LoadImageW(null_mut(), wide(&file.to_string_lossy()).as_ptr(), IMAGE_ICON, size, size, LR_LOADFROMFILE);
++        if !icon.is_null() {
++            return icon;
+         }
+     }
+     CopyIcon(original)

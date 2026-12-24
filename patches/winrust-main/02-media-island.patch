@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 978fe32..9c8b863 100644
+index 00c4a29..e095ba2 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -1261,6 +1261,12 @@ dependencies = [
@@ -15,7 +15,7 @@ index 978fe32..9c8b863 100644
  [[package]]
  name = "jni"
  version = "0.22.5"
-@@ -2576,6 +2582,19 @@ dependencies = [
+@@ -2605,6 +2611,19 @@ dependencies = [
   "syn 3.0.10",
  ]
  
@@ -35,15 +35,15 @@ index 978fe32..9c8b863 100644
  [[package]]
  name = "serde_repr"
  version = "0.1.21"
-@@ -3019,6 +3038,7 @@ dependencies = [
-  "embed-resource",
+@@ -3049,6 +3068,7 @@ dependencies = [
   "image-webp",
+  "pinyin",
   "rust-glass",
 + "serde_json",
   "windows",
   "windows-core",
   "windows-sys 0.61.2",
-@@ -4144,6 +4164,12 @@ version = "0.6.8"
+@@ -4183,6 +4203,12 @@ version = "0.6.8"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
  
@@ -57,12 +57,12 @@ index 978fe32..9c8b863 100644
  name = "zopfli"
  version = "0.8.4"
 diff --git a/plugins/topbar/Cargo.toml b/plugins/topbar/Cargo.toml
-index ebf402d..32aa61d 100644
+index d10ca04..7a6b9e6 100644
 --- a/plugins/topbar/Cargo.toml
 +++ b/plugins/topbar/Cargo.toml
-@@ -13,6 +13,8 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Globa
+@@ -14,6 +14,8 @@ windows-sys = { version = "0.61.2", features = ["Win32_Devices_Bluetooth", "Win3
  windows-core = "0.62" # the #[interface] macro of the touch keyboard switch expands to it
- windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Ole", "Win32_System_Rpc", "Win32_System_Wmi", "Win32_Graphics_Gdi", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell_PropertiesSystem", "Win32_Storage_FileSystem", "Devices_Radios", "ApplicationModel", "Data_Json", "UI_Notifications", "UI_Notifications_Management", "Foundation_Collections", "Media_Control", "Networking_Connectivity", "Networking_NetworkOperators"] }
+ windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Media_KernelStreaming", "Win32_Media_MediaFoundation", "Win32_Devices_FunctionDiscovery", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_Rpc", "Win32_System_Wmi", "Win32_Graphics_Gdi", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell_PropertiesSystem", "Win32_Storage_FileSystem", "Devices_Radios", "ApplicationModel", "Data_Json", "UI_Notifications", "UI_Notifications_Management", "Foundation_Collections", "Media_Control", "Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Networking_Connectivity", "Networking_NetworkOperators", "Win32_UI_TextServices", "Win32_UI_Input_KeyboardAndMouse"] }
  
 +serde_json = "1"
 +
@@ -876,10 +876,10 @@ index 0000000..6613035
 +    }
 +}
 diff --git a/plugins/topbar/src/island.rs b/plugins/topbar/src/island.rs
-index a982070..ae3bf71 100644
+index a21f43d..96338a0 100644
 --- a/plugins/topbar/src/island.rs
 +++ b/plugins/topbar/src/island.rs
-@@ -280,7 +280,14 @@ fn pos_now(m: &crate::quick::Media) -> i64 {
+@@ -311,7 +311,14 @@ fn pos_now(m: &crate::quick::Media) -> i64 {
  }
  
  /// Creates the window once (on the bar's thread) and shows or hides it for the setting. Safe to call any time.
@@ -894,7 +894,7 @@ index a982070..ae3bf71 100644
      if ST.with_borrow(|s| s.hwnd.is_null()) {
          if !on() {
              return; // nothing to make until it is switched on
-@@ -310,7 +317,7 @@ pub(crate) unsafe fn update() {
+@@ -346,7 +353,7 @@ pub(crate) unsafe fn update() {
  }
  
  /// Reads the media session on a worker thread (WinRT calls wait); one at a time.
@@ -903,7 +903,7 @@ index a982070..ae3bf71 100644
      if POLLING.swap(true, Relaxed) {
          return;
      }
-@@ -1133,6 +1140,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
+@@ -1200,6 +1207,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
  
  /// Wakes the island for a change it should show at once (fullscreen came or went); does nothing while it is off.
  pub(crate) unsafe fn wake() {
@@ -2078,23 +2078,96 @@ index 0000000..768978e
 +    }
 +}
 diff --git a/plugins/topbar/src/quick.rs b/plugins/topbar/src/quick.rs
-index 2c86c2443181fd08f1cc1bfc8b6e2d94320b1577..ddccf03f16ef0b9fa11470d3c8c83a41c2f1f213 100644
-GIT binary patch
-delta 1114
-zcma)6L2J}N7^QS6WkEr-pdMtFLYP1Zy$E({w1s-8u-($sbC_;sw?ikBkeRewHevCu
-zryM-{1ByzH_3XimKfr^3!Jpul*{lnts~re|%=^B1-+OOz`EBXy$I|D6)%*RFYDNfG
-zg36GPBo?ANT79>%nPkUEr?h`c&~*$;RV=9><fz_v+6WfFvBBBZuV=qkUS*0ct{W#Q
-z8z{$*v$W5OEz^Jxkok&jmq~goSct~u+uqu`q?(^G+oM9beGy9rhyj-&&Q*@arnY>z
-zjmw?wj&<gFzNR`;gd7NZ!R634fSTcKSyp*x@9~hUAU+LXXq@vfpHcxGLMAmITwsfb
-zu8sqxQ)q&1yW`CuJ$=H`dE3H9<CN(vmB^1Hh8wzDg*mvWzQ6p~@>52`KrzAknuS;~
-zrFbl%>sGsHx98HKfkfA#(;9+$iH4fz{<QXmU0&^U%P+g@D^o!AbN78~^HzotQlEh>
-z<)EYy$tj0>UnjTs%#lnps%G8^rcso^<3$V2v@Fz#T&e=F9vlSu705L;V3ebgn@px;
-z5FkgcnZ#8lAq%w!WPP;J9c!)yb7-o$(vB&2X5-mj!<P^xX`)VIjpq(R7hEGJ;55qf
-z|Iut%0`T7~As2tM7eRU;8(kK1I;Key@Q@(iWQ!2V&an+%?8l0r4F^V&=1nz0=aBj!
-zQuTh58nO>pz*#(O0imj+UQ|zBe^@R*9j-lHpn8-?Zqu~3Lz=5)H(@TS%dX$L@%PX=
-OytjPg#-le6?*0K}26{UH
-
-delta 88
-zcmdmeo^kCl#ti`+EJdk_DVviydJHyeTE1u7+~qijWwMBU<m8)f0_?@bnfZAdnw#Id
-l^|DOf=DmBfqu(Uv$*UzfH|qsCu|TvohY2!6Sj!_t_y7(|AzT0e
-
+index dba4aeb..822c3c4 100644
+--- a/plugins/topbar/src/quick.rs
++++ b/plugins/topbar/src/quick.rs
+@@ -41,7 +41,7 @@ pub fn refresh() {
+         BT.store(if bt.is_empty() { -1 } else { bt.iter().any(|r| on(r)) as i8 }, Relaxed);
+         AIR.store(if rs.is_empty() { -1 } else { rs.iter().all(|r| !on(r)) as i8 }, Relaxed);
+         read_hotspot();
+-        read_media();
++        crate::island::poll_media();
+         if !VPN_BUSY.load(Relaxed) {
+             read_vpn();
+         }
+@@ -382,7 +382,8 @@ fn set_windows_night_light(on: bool) -> bool {
+ 
+ #[derive(Clone, Default)]
+ pub struct Media {
+-    session: Option<Session>,
++    pub track: crate::island::personal::Track,
++    pub(crate) session: Option<Session>,
+     pub title: String,
+     pub artist: String,
+     pub playing: bool,
+@@ -428,6 +429,13 @@ pub(crate) fn preferred_session(manager: &Manager) -> Option<Session> {
+     use windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status;
+     let sessions = manager.GetSessions().ok();
+     let all = sessions.iter().flat_map(|list| (0..list.Size().unwrap_or(0)).filter_map(|i| list.GetAt(i).ok()));
++    use crate::island::personal::{prefs,Source};
++    if prefs().enabled {
++        if let Some(native)=all.clone().find(|s| {
++            s.GetPlaybackInfo().and_then(|i|i.PlaybackStatus()).is_ok_and(|v|v==Status::Playing)
++                && s.SourceAppUserModelId().is_ok_and(|id|Source::identify(&id.to_string())!=Source::Other)
++        }) {return Some(native);}
++    }
+     choose(manager.GetCurrentSession().ok(), displayed_session(), all, |s| {
+         s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|v| v == Status::Playing)
+     })
+@@ -453,8 +461,12 @@ fn session() -> Option<Session> {
+ }
+ 
+ pub(crate) fn read_media() {
++    read_selected(session());
++}
++
++pub(crate) fn read_selected(selected: Option<Session>) {
+     use windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus as S;
+-    let m = session().and_then(|s| {
++    let m = selected.and_then(|s| {
+         let p = s.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
+         let playing = s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|st| st == S::Playing);
+         let at = wall_ms();
+@@ -475,8 +487,15 @@ pub(crate) fn read_media() {
+             })
+             .unwrap_or((0, 0));
+         let app_id = s.SourceAppUserModelId().map(|a| a.to_string()).unwrap_or_default();
+-        Some(Media { session: Some(s), title: p.Title().map(|t| t.to_string()).unwrap_or_default(), artist: p.Artist().map(|t| t.to_string()).unwrap_or_default(), playing, app_id, pos, len, at })
++        Some(Media { track: crate::island::personal::Track::read(&s, playing), session: Some(s), title: p.Title().map(|t| t.to_string()).unwrap_or_default(), artist: p.Artist().map(|t| t.to_string()).unwrap_or_default(), playing, app_id, pos, len, at })
+     });
++    use crate::island::personal::{prefs,Source,netease};
++    let mut m=m;
++    if prefs().enabled && !m.as_ref().is_some_and(|x| x.playing && x.track.source!=Source::Other)
++        && let Some((title,artist,track,playing))=netease::snapshot()
++        && (playing || !m.as_ref().is_some_and(|x| x.playing || x.track.source!=Source::Other)) {
++        m=Some(Media{app_id: String::new(), pos: 0, len: 0, at: wall_ms(), session:None,title,artist,track,playing});
++    }
+     *MEDIA.lock().unwrap() = m;
+ }
+ 
+@@ -502,6 +521,7 @@ pub(crate) fn media_matches_app(app_id: &str, exe_path: &str, win_aumid: &str) -
+ 
+ /// 0 previous, 1 play / pause, 2 next, 3 stop, 4 play, 5 pause.
+ pub fn media(cmd: u8) {
++    if MEDIA.lock().unwrap().as_ref().is_some_and(|m|m.session.is_none()){return}
+     if let Some(m) = MEDIA.lock().unwrap().as_mut() {
+         match cmd {
+             1 => m.playing = !m.playing, // the button follows the click at once
+@@ -524,7 +544,7 @@ pub fn media(cmd: u8) {
+             };
+             std::thread::sleep(std::time::Duration::from_millis(300)); // the player needs a moment to report the new track
+         }
+-        read_media();
++        crate::island::poll_media();
+     });
+ }
+ 
+@@ -542,7 +562,7 @@ pub fn seek(part: f32) {
+             let _ = s.TryChangePlaybackPositionAsync(start + (len as f64 * part as f64) as i64 * 10_000).and_then(|a| a.join());
+             std::thread::sleep(std::time::Duration::from_millis(300));
+         }
+-        read_media();
++        crate::island::poll_media();
+     });
+ }
+ 

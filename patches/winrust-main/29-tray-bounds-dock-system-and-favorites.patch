@@ -1,0 +1,425 @@
+diff --git a/plugins/topbar/src/buttons.rs b/plugins/topbar/src/buttons.rs
+index 1dbc225..aa2807f 100644
+--- a/plugins/topbar/src/buttons.rs
++++ b/plugins/topbar/src/buttons.rs
+@@ -335,6 +335,7 @@ pub(super) fn refresh_status() {
+                     IsWindow(x.hwnd) != 0
+                 };
+                 if !alive {
++                    icon_contrast::evict(x.icon);
+                     DestroyIcon(x.icon);
+                 }
+                 alive
+diff --git a/plugins/topbar/src/events.rs b/plugins/topbar/src/events.rs
+index ef27988..5645c84 100644
+--- a/plugins/topbar/src/events.rs
++++ b/plugins/topbar/src/events.rs
+@@ -139,6 +139,7 @@ pub(super) unsafe fn view_sig() -> u64 {
+     (uncombine(), GetForegroundWindow() as usize, BAT.get(), CHARGING.load(Relaxed), VOL.get(), WIFI.get(), INET.get(), EXPLORER_UP.load(Relaxed), clock_texts(), i18n::style::glass_cfg(), i18n::style::icon_size(), i18n::style::custom_colors()).hash(&mut h);
+     PINS.with_borrow(|pins| pins.iter().for_each(|p| (p.icon as usize, p.file_manager).hash(&mut h)));
+     TAPPS.with_borrow(|t| t.iter().for_each(|x| (x.hwnd as usize, x.uid, x.icon as usize, x.hidden, &x.tip).hash(&mut h)));
++    (favorites::indices(), menubar::drawer()).hash(&mut h);
+     h.finish()
+ }
+ 
+diff --git a/plugins/topbar/src/favorites.rs b/plugins/topbar/src/favorites.rs
+index 07ce704..8f97fe1 100644
+--- a/plugins/topbar/src/favorites.rs
++++ b/plugins/topbar/src/favorites.rs
+@@ -25,16 +25,41 @@ fn selected(icons: &[TIcon], list: &str, limit: usize) -> Vec<usize> {
+     }
+     out
+ }
++struct CachedList {
++    checked_ms: u64,
++    modified: Option<std::time::SystemTime>,
++    text: String,
++}
++
++static LIST: std::sync::Mutex<Option<CachedList>> = std::sync::Mutex::new(None);
++
++fn read_cached(path: &std::path::Path, now: u64, cache: &mut Option<CachedList>) -> String {
++    if let Some(entry) = cache.as_ref()
++        && now.saturating_sub(entry.checked_ms) < 1000
++    {
++        return entry.text.clone();
++    }
++    let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
++    if let Some(entry) = cache.as_mut() {
++        entry.checked_ms = now;
++        if entry.modified == modified {
++            return entry.text.clone();
++        }
++    }
++    let text = std::fs::read_to_string(path).unwrap_or_default();
++    *cache = Some(CachedList { checked_ms: now, modified, text: text.clone() });
++    text
++}
++
+ pub(super) fn indices() -> Vec<usize> {
+     if !menubar::on() {
+         return Vec::new();
+     }
+-    static LIST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+-    let list = LIST.get_or_init(|| {
+-        std::fs::read_to_string(appdata_file("topbar-favorites.txt")).unwrap_or_default()
+-    });
++    let path = appdata_file("topbar-favorites.txt");
++    let now = unsafe { now_ms() };
++    let list = LIST.lock().map(|mut c| read_cached(&path, now, &mut c)).unwrap_or_default();
+     let limit = unsafe { GetSystemMetrics(SM_CXSCREEN) / 5 / pitch().max(1) }.clamp(0, 6) as usize;
+-    TAPPS.with_borrow(|t| selected(t, list, limit))
++    TAPPS.with_borrow(|t| selected(t, &list, limit))
+ }
+ pub(super) fn width() -> i32 {
+     indices().len() as i32 * pitch()
+@@ -56,6 +81,17 @@ pub(super) fn hit(l: &Layout, x: i32) -> i32 {
+ pub(super) fn center(l: &Layout, key: i32) -> i32 {
+     start(l) + (key - FIRST) * pitch() + pitch() / 2
+ }
++pub(super) fn icon_bounds(l: &Layout, client: RECT, slot: usize) -> RECT {
++    let cx = center(l, FIRST + slot as i32);
++    let size = sc(17);
++    let top = (client.top + client.bottom) / 2 - size / 2;
++    RECT {
++        left: cx - size / 2,
++        top,
++        right: cx - size / 2 + size,
++        bottom: top + size,
++    }
++}
+ pub(super) fn tip(key: i32) -> String {
+     indices()
+         .get((key - FIRST) as usize)
+@@ -237,4 +273,28 @@ mod tests {
+         assert!(!qt_tray("other.exe", "Qt6121TrayIconMessageWindowClass"));
+         assert!(!qt_tray("telegram.exe", "Qt6121QWindowIcon"));
+     }
++
++    #[test]
++    fn cached_favorites_reloads_and_bounds_align() {
++        let dir = std::env::temp_dir().join(format!("yd-fav-test-{}", std::process::id()));
++        let _ = std::fs::create_dir_all(&dir);
++        let file = dir.join("topbar-favorites.txt");
++        let mut cache = None;
++        std::fs::write(&file, "weixin.exe\n").unwrap();
++        assert_eq!(read_cached(&file, 1000, &mut cache), "weixin.exe\n");
++        std::thread::sleep(std::time::Duration::from_millis(20));
++        std::fs::write(&file, "weixin.exe\nqq.exe\n").unwrap();
++        // Within 1s throttle window returns cached value; after 1s reloads live change.
++        assert_eq!(read_cached(&file, 1500, &mut cache), "weixin.exe\n");
++        assert_eq!(read_cached(&file, 2500, &mut cache), "weixin.exe\nqq.exe\n");
++        let _ = std::fs::remove_dir_all(&dir);
++
++        let l = layout_for(1200, false);
++        let client = RECT { left: 0, top: 0, right: 1200, bottom: 64 };
++        let b0 = icon_bounds(&l, client, 0);
++        let b1 = icon_bounds(&l, client, 1);
++        assert_eq!((b0.left + b0.right) / 2, center(&l, FIRST));
++        assert_eq!((b1.left + b1.right) / 2, center(&l, FIRST + 1));
++        assert_eq!((b0.top + b0.bottom) / 2, 32);
++    }
+ }
+diff --git a/plugins/topbar/src/icon_contrast.rs b/plugins/topbar/src/icon_contrast.rs
+index ab1f49b..d2a09ca 100644
+--- a/plugins/topbar/src/icon_contrast.rs
++++ b/plugins/topbar/src/icon_contrast.rs
+@@ -81,6 +81,12 @@ pub(super) fn clear_cache() {
+     ICONS.with_borrow_mut(|c| c.clear());
+ }
+ 
++pub(super) fn evict(icon: HICON) {
++    if icon.is_null() { return; }
++    let raw = icon as usize;
++    ICONS.with_borrow_mut(|cache| cache.retain(|&(k, _, _, _), _| k != raw));
++}
++
+ pub(super) unsafe fn draw(dc: HDC, x: i32, y: i32, icon: HICON, size: i32) {
+     if icon.is_null() || size <= 0 { return; }
+     if opt(Opt::NoIconContrast) != 0 {
+@@ -132,4 +138,20 @@ mod tests {
+         assert!(!adapt(&mut light, 0xffffff, 0x000000));
+         assert_eq!(before, light);
+     }
++    #[test]
++    fn evict_drops_only_destroyed_handle() {
++        let h1 = 0x1234usize as HICON;
++        let h2 = 0x5678usize as HICON;
++        ICONS.with_borrow_mut(|c| {
++            c.clear();
++            c.insert((h1 as usize, 16, 0, 1), Variant(null_mut()));
++            c.insert((h2 as usize, 16, 0, 1), Variant(null_mut()));
++        });
++        evict(h1);
++        ICONS.with_borrow(|c| {
++            assert!(!c.contains_key(&(h1 as usize, 16, 0, 1)));
++            assert!(c.contains_key(&(h2 as usize, 16, 0, 1)));
++        });
++        ICONS.with_borrow_mut(|c| c.clear());
++    }
+ }
+diff --git a/plugins/topbar/src/menubar.rs b/plugins/topbar/src/menubar.rs
+index 210a6b4..146ac26 100644
+--- a/plugins/topbar/src/menubar.rs
++++ b/plugins/topbar/src/menubar.rs
+@@ -116,24 +116,61 @@ pub(super) unsafe fn draw_drawer(dc: HDC, l: &Layout, mid: i32, hot: i32) {
+     });
+ }
+ 
++pub(super) fn bottom_system_highlights(l: &Layout, mid: i32, has_bat: bool, top: i32, bot: i32) -> (Option<RECT>, RECT, RECT) {
++    let ime = (ime_width() > 0).then(|| icon_highlight(l.sys.0 - ime_width() / 2, mid, sc(12)));
++    let tb = RECT { left: l.sys.0, top, right: l.sys.1, bottom: bot };
++    let lang_width = sc(lang_slot());
++    let lang = language_highlight(tb.left, mid, lang_width, sc(12), sc(28));
++    let sys_grp = if !has_bat {
++        let center = tb.left + lang_width + sc(wifi_slot()) + sc(volume_slot()) / 2;
++        icon_highlight(center, mid, sc(12))
++    } else {
++        RECT { left: tb.left + lang_width + sc(2), top: mid - sc(12), right: tb.right, bottom: mid + sc(12) }
++    };
++    (ime, lang, sys_grp)
++}
++
+ /// Draw the compact system area on the lower Dock when the macOS-style menu
+ /// bar is enabled. The upper bar keeps the full tray, while the Dock exposes
+ /// the controls people reach for most often at its far right.
+ pub(super) unsafe fn draw_bottom_system(dc: HDC, l: &Layout, hot: i32, top: i32, bot: i32) {
+-    let [f_txt, _, f_glyph, f_bold] = bar_fonts();
++    let [_, f_small, f_glyph, f_bold] = bar_fonts();
+     let mid = (top + bot) / 2;
++    let radius = sc(7);
+     widgets::paint(dc, l.wid.0, top, bot);
+ 
++    let (pct, ac) = BAT.get();
++    let (ime_bg, lang_bg, grp) = bottom_system_highlights(l, mid, pct >= 0, top, bot);
++    if let Some(slot) = ime_bg {
++        let cx = l.sys.0 - ime_width() / 2;
++        glow(dc, DOUBAO_IME, hot == DOUBAO_IME, slot, pal().bg, pal().hover, radius);
++        let size = sc(18);
++        icon_contrast::draw(dc, cx - size / 2, mid - size / 2, IME_ICON.get(), size);
++    }
++
++    paint_power(dc, l, hot, f_glyph, |s, len| RECT { left: s, top: mid - sc(12), right: s + len, bottom: mid + sc(12) });
++
+     let tb = RECT { left: l.sys.0, top, right: l.sys.1, bottom: bot };
+     let lang_width = sc(lang_slot());
+-    glow(dc, LANG, hot == LANG, RECT { left: tb.left, top, right: tb.left + lang_width, bottom: bot }, pal().bg, pal().hover, sc(7));
+-    SelectObject(dc, f_bold);
+-    LANG_LABEL.with_borrow(|label| text(dc, label, RECT { left: tb.left, top, right: tb.left + lang_width, bottom: bot }, pal().text, DT_CENTER));
++    if lang_width > 0 {
++        glow(dc, LANG, hot == LANG, lang_bg, pal().bg, pal().hover, radius);
++        SelectObject(dc, f_bold);
++        if ime_width() > 0 {
++            LANG_LABEL.with_borrow(|label| text(dc, label, RECT { left: tb.left, top, right: tb.left + lang_width, bottom: bot }, pal().text, DT_CENTER));
++        } else {
++            paint_language(dc, RECT { left: tb.left, top, right: tb.left + lang_width, bottom: bot }, pal().text);
++        }
++    }
+ 
+-    let (tg, pg) = (hv(SYS_GRP, matches!(hot, WIFI_I | VOL_I | BAT_I) || fly::is_open(fly::Kind::Quick)), press_t(WIFI_I).max(press_t(VOL_I)).max(press_t(BAT_I)));
+-    let grp = RECT { left: tb.left + lang_width, top, right: tb.right, bottom: bot };
++    let (tg, pg) = (hv(SYS_GRP, matches!(hot, WIFI_I | VOL_I | BAT_I | DEV_I) || fly::is_open(fly::Kind::Quick)), press_t(WIFI_I).max(press_t(VOL_I)).max(press_t(BAT_I)));
+     if tg > 0.01 || pg > 0.0 {
+-        fill(dc, grp, mix(mix(pal().bg, pal().hover, tg), pal().accent, 0.5 * pg), sc(7));
++        if liquid::active(dc) {
++            let wash = rgb(255, 255, 255);
++            let c = if pg > 0.01 { mix(wash, pal().accent, 0.45 * pg) } else { wash };
++            glass_wash(dc, grp, c, (0.20 * tg + 0.24 * pg).min(0.42), radius);
++        } else {
++            fill(dc, grp, mix(mix(pal().bg, pal().hover, tg), pal().accent, 0.5 * pg), radius);
++        }
+     }
+     SelectObject(dc, f_glyph);
+     let (vol, muted) = VOL.get();
+@@ -141,12 +178,25 @@ pub(super) unsafe fn draw_bottom_system(dc: HDC, l: &Layout, hot: i32, top: i32,
+     let vx = tb.left + lang_width + sc(wifi_slot());
+     text(dc, vg, RECT { left: vx, top, right: vx + sc(volume_slot()), bottom: bot }, if muted { BAD } else { pal().text }, DT_CENTER);
+ 
++    if pct >= 0 {
++        let bx = vx + sc(volume_slot());
++        let col = if ac { GOOD } else if pct <= 15 { BAD } else { pal().text };
++        let (bw, bh) = (icon_sc(SYS_BAT_W), icon_sc(11));
++        let by = mid - bh / 2;
++        fill(dc, RECT { left: bx, top: by, right: bx + bw, bottom: by + bh }, col, sc(4));
++        fill(dc, RECT { left: bx + sc(1), top: by + sc(1), right: bx + bw - sc(1), bottom: by + bh - sc(1) }, mix(pal().bg, pal().hover, tg), sc(3));
++        battery_level(dc, RECT { left: bx, top: by, right: bx + bw, bottom: by + bh }, pct, ac, col);
++        fill(dc, RECT { left: bx + bw + sc(1), top: by + sc(3), right: bx + bw + sc(3), bottom: by + bh - sc(3) }, col, sc(1));
++        SelectObject(dc, f_small);
++        text(dc, &format!("{pct}%"), RECT { left: bx + bw + sc(8), top, right: bx + bw + sc(8 + SYS_BAT_PCT), bottom: bot }, pal().text, DT_LEFT);
++    }
++
+     let cb = RECT { left: l.clock.0, top, right: l.clock.1, bottom: bot };
+-    glow(dc, CLOCK, hot == CLOCK || fly::is_open(fly::Kind::Cal), cb, pal().bg, pal().hover, sc(7));
++    glow(dc, CLOCK, hot == CLOCK || fly::is_open(fly::Kind::Cal) && !fly::month_only(), cb, pal().bg, pal().hover, radius);
+     let (tm, dt) = clock_texts();
+     SelectObject(dc, f_bold);
+     text(dc, &tm, RECT { left: cb.left, top, right: cb.right, bottom: mid + sc(1) }, pal().text, DT_CENTER);
+-    SelectObject(dc, f_txt);
++    SelectObject(dc, f_small);
+     text(dc, &dt, RECT { left: cb.left, top: mid - sc(1), right: cb.right, bottom: bot }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
+ }
+ pub(super) unsafe fn prepare() {
+@@ -218,6 +268,7 @@ pub(super) unsafe fn toggle() {
+     if !on(){return}
+     if visible(){dismiss();return}
+     position();
++    liquid::refresh(window());
+     OPEN_AT.set(now_ms());
+     ShowWindow(window(),SW_SHOWNOACTIVATE);
+     SetTimer(window(),7,24,None);
+@@ -226,6 +277,7 @@ pub(super) unsafe fn toggle() {
+ pub(super) unsafe fn close() {
+     let w = STRIP.replace(null_mut());
+     if !w.is_null() {
++        liquid::forget(w);
+         DestroyWindow(w);
+     }
+     OVER.set(NONE);
+@@ -262,12 +314,19 @@ unsafe fn paint_strip(hwnd: HWND) {
+         return;
+     }
+     let old = SelectObject(dc, bitmap);
++    let glass = dock_glass::enabled() && liquid::palette(hwnd, bits, w, h, inset());
++    let _frame = glass.then(|| liquid::frame(dc, bits, w, h));
++    let _pm = winrust_common::dwrite::premultiplied_scope(!glass);
+     SetBkMode(dc, TRANSPARENT as i32);
+     let [txt, _, _, bold] = bar_fonts();
+     let of = SelectObject(dc, bold);
+     let col = pal();
+-    fill(dc, r, col.bg, 0);
+-    let bg=paint::background(bits,w,h);
++    let bg = if glass {
++        Vec::new()
++    } else {
++        dock_glass::surface(dc, r);
++        paint::background(bits, w, h)
++    };
+     let l = layout_for(w, true);
+     let hot = OVER.get();
+     let before = BUSY.replace(false);
+@@ -284,7 +343,11 @@ unsafe fn paint_strip(hwnd: HWND) {
+     let (_, dt) = clock_texts();
+     SelectObject(dc, bold);
+     text(dc, &dt, cb, col.text, DT_CENTER);
+-    paint::present(hwnd,wdc,dc,bits,&bg,r,222);
++    if glass {
++        liquid::present(hwnd, dc, bits, w, h);
++    } else {
++        paint::present(hwnd, wdc, dc, bits, &bg, r, 222);
++    }
+     SelectObject(dc, of);
+     SelectObject(dc, old);
+     DeleteObject(bitmap);
+@@ -418,3 +481,16 @@ fn palette_edges_have_partial_coverage_at_fractional_dpi() {
+         assert!(soft>h/3,"hard corner at {scale}");
+     }
+ }
++
++#[test]
++fn bottom_system_highlights_align_with_compact_geometry() {
++    let l = layout_for(1280, false);
++    let mid = 32;
++    let (_, lang, grp_no_bat) = bottom_system_highlights(&l, mid, false, 12, 52);
++    assert_eq!(lang.bottom - lang.top, sc(24));
++    assert_eq!(grp_no_bat.bottom - grp_no_bat.top, sc(24));
++    assert_eq!(grp_no_bat.right - grp_no_bat.left, sc(24));
++    let (_, _, grp_bat) = bottom_system_highlights(&l, mid, true, 12, 52);
++    assert_eq!(grp_bat.bottom - grp_bat.top, sc(24));
++    assert_eq!(grp_bat.right, l.sys.1);
++}
+diff --git a/plugins/topbar/src/tray.rs b/plugins/topbar/src/tray.rs
+index 4c309f8..a40be53 100644
+--- a/plugins/topbar/src/tray.rs
++++ b/plugins/topbar/src/tray.rs
+@@ -248,6 +248,7 @@ unsafe fn dedup_personal_player(t: &mut Vec<TIcon>, key: &str) -> bool {
+         if x.hwnd.is_null() {
+             if has_visible_native || kept_fallback {
+                 if !x.icon.is_null() {
++                    icon_contrast::evict(x.icon);
+                     DestroyIcon(x.icon);
+                 }
+                 return false;
+@@ -260,6 +261,7 @@ unsafe fn dedup_personal_player(t: &mut Vec<TIcon>, key: &str) -> bool {
+         }
+         if kept_visible_native {
+             if !x.icon.is_null() {
++                icon_contrast::evict(x.icon);
+                 DestroyIcon(x.icon);
+             }
+             false
+@@ -646,13 +648,32 @@ unsafe fn screen_bounds(window: HWND, rect: RECT) -> Option<RECT> {
+ }
+ 
+ unsafe fn drawn_icon_bounds(index: usize) -> Option<RECT> {
++    let bar_hwnd = BAR.load(Relaxed) as HWND;
++    let menubar_on = menubar::on();
++    let drawer = menubar_on && menubar::drawer() == Some(index);
++    if menubar_on
++        && let Some(fav_slot) = favorites::indices().iter().position(|&i| i == index)
++        && let Some(client) = client_bounds(bar_hwnd)
++    {
++        let axis = if vert() { client.bottom } else { client.right };
++        let l = layout_for(axis, false);
++        if let Some(rect) = screen_bounds(bar_hwnd, favorites::icon_bounds(&l, client, fav_slot)) {
++            return Some(rect);
++        }
++    }
+     let slot = bar_idx().iter().position(|&i| i == index);
+-    let drawer = menubar::on() && menubar::drawer()==Some(index);
+-    let bar = if menubar::visible() && !drawer {menubar::window()} else {BAR.load(Relaxed) as HWND};
++    let use_palette = menubar::visible() && !drawer;
++    let bar = if use_palette { menubar::window() } else { bar_hwnd };
+     let main = client_bounds(bar).and_then(|client| {
+         let axis = if vert() { client.bottom } else { client.right };
+-        let tray_start = layout_for(axis,menubar::visible() && !drawer).apps.0;
+-        let along = if drawer {tray_start+(menubar::folder_width()-sc(24))/2} else if menubar::on() && !menubar::visible(){tray_start+menubar::folder_width()+(menubar::button_width()-sc(24))/2} else {tray_start + sc(24) * slot.map_or(0, |i| tray_slot(i,chevron_shown()) as i32)};
++        let l = layout_for(axis, use_palette);
++        let along = if drawer {
++            l.apps.0 + (menubar::folder_width() - sc(24)) / 2
++        } else if menubar_on && !menubar::visible() {
++            l.apps.1 - menubar::button_width() + (menubar::button_width() - sc(24)) / 2
++        } else {
++            l.apps.0 + sc(24) * slot.map_or(0, |i| tray_slot(i, chevron_shown()) as i32)
++        };
+         screen_bounds(bar, main_icon_bounds(client, along))
+     });
+     let fly = TRAYFLY.get();
+@@ -726,9 +747,9 @@ pub(crate) unsafe extern "system" fn tray_proc(hwnd: HWND, msg: u32, wp: WPARAM,
+         if c.dw == 1 && c.cb as usize >= TRAY_DATA && !c.p.is_null() {
+             // Icon animation sends a burst of NIM_MODIFY messages. Only an add/remove or
+             // visibility change alters the tray layout, so do not rebuild the menu on every frame.
+-            let before_layout = (bar_idx(), chevron_shown());
++            let before_layout = (bar_idx(), chevron_shown(), favorites::indices(), menubar::drawer());
+             let (ok, changed) = tray_msg(std::slice::from_raw_parts(c.p, c.cb as usize));
+-            let layout_changed = before_layout != (bar_idx(), chevron_shown());
++            let layout_changed = before_layout != (bar_idx(), chevron_shown(), favorites::indices(), menubar::drawer());
+             second::invalidate(); // the icons kept on the other monitors' bars
+             if changed {
+                 crate::icon_contrast::clear_cache(); // replaced or removed icons may free handles the next icon reuses
+@@ -1339,6 +1360,26 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn drawn_icon_bounds_resolves_favorites_slot_when_menubar_active() {
++        unsafe {
++            let make_window = |x, y| {
++                CreateWindowExW(WS_EX_NOACTIVATE, wide("STATIC").as_ptr(), null(),
++                    WS_POPUP | WS_VISIBLE, x, y, 1000, 64, null_mut(), null_mut(), GetModuleHandleW(null()), null())
++            };
++            let bar = make_window(-28000, -26200);
++            assert!(!bar.is_null());
++            let client = client_bounds(bar).unwrap();
++            let axis = if vert() { client.bottom } else { client.right };
++            let l = layout_for(axis, false);
++            let fav_rect = favorites::icon_bounds(&l, client, 0);
++            let expected = screen_bounds(bar, fav_rect).unwrap();
++            assert_eq!(expected.right - expected.left, sc(17));
++            assert_eq!(expected.bottom - expected.top, sc(17));
++            DestroyWindow(bar);
++        }
++    }
++
+     #[test]
+     fn reads_an_appbar_request_in_both_layouts() {
+         let mut d = vec![0u8; 0x40];

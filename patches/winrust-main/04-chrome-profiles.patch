@@ -1,8 +1,8 @@
 diff --git a/plugins/topbar/src/buttons.rs b/plugins/topbar/src/buttons.rs
-index a011fda..cc8ebdb 100644
+index d188a43..cf66b3b 100644
 --- a/plugins/topbar/src/buttons.rs
 +++ b/plugins/topbar/src/buttons.rs
-@@ -44,6 +44,7 @@ pub(super) fn build_buttons(wins: Vec<HWND>) -> Vec<Btn> {
+@@ -64,6 +64,7 @@ pub(super) fn build_buttons(wins: Vec<HWND>) -> Vec<Btn> {
      PINS.with_borrow(|pins| btns.extend((0..pins.len()).map(|i| Btn { pin: Some(i), wins: vec![], icon: null_mut(), mon: 0, title: String::new() })));
      let active = file_manager::replacement().is_some();
      let manager = PINS.with_borrow(|p| p.iter().position(|p| p.file_manager));
@@ -10,7 +10,7 @@ index a011fda..cc8ebdb 100644
      let mut loose: Vec<HWND> = Vec::new();
      let mut anchors: Vec<(DragButton, DragButton)> = Vec::new();
      // AUMID-less pins already standing for a window's AppUserModelID: a browser's web apps must not all collapse into
-@@ -63,6 +64,10 @@ pub(super) fn build_buttons(wins: Vec<HWND>) -> Vec<Btn> {
+@@ -86,6 +87,10 @@ pub(super) fn build_buttons(wins: Vec<HWND>) -> Vec<Btn> {
          let pin = PINS.with_borrow(|p| {
              let mine: Vec<usize> = (0..p.len()).filter(|&i| !p[i].file_manager && !p[i].target.is_empty() && p[i].target == exe).collect();
              let id = unsafe { win_meta(w).0 };
@@ -21,7 +21,7 @@ index a011fda..cc8ebdb 100644
              if mine.is_empty() {
                  return (0..p.len()).find(|&i| !p[i].file_manager && pin_of_other_exe(&p[i].target, &p[i].args, &p[i].aumid, &exe, &id));
              }
-@@ -118,6 +123,11 @@ pub(super) fn build_buttons(wins: Vec<HWND>) -> Vec<Btn> {
+@@ -141,6 +146,11 @@ pub(super) fn build_buttons(wins: Vec<HWND>) -> Vec<Btn> {
              }
          });
      }
@@ -126,22 +126,22 @@ index 0000000..b812f55
 +    }
 +}
 diff --git a/plugins/topbar/src/main.rs b/plugins/topbar/src/main.rs
-index ad851d1..4895480 100644
+index cd7bce6..c45c556 100644
 --- a/plugins/topbar/src/main.rs
 +++ b/plugins/topbar/src/main.rs
-@@ -22,6 +22,7 @@ use winrust_common::style::{Style, card, on_accent, pal, rgb, style, ui_face};
- mod app_icon; // the app-icon size rule, pure so it can be tested on any host
+@@ -23,6 +23,7 @@ mod app_icon; // the app-icon size rule, pure so it can be tested on any host
  mod clip;
+ mod rec; // screen recording into an MP4 file
  mod icon_contrast;
 +mod chrome_profile;
  mod widgets; // the mods' widgets on the bar
  mod emoji;
  mod hist;
 diff --git a/plugins/topbar/src/paint.rs b/plugins/topbar/src/paint.rs
-index d2c8fde..0107e4b 100644
+index 8b4cceb..e6dd655 100644
 --- a/plugins/topbar/src/paint.rs
 +++ b/plugins/topbar/src/paint.rs
-@@ -235,6 +235,7 @@ pub(super) unsafe fn paint_vert(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
+@@ -282,6 +282,7 @@ pub(super) unsafe fn paint_vert(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
                  continue;
              }
              let ic = match b.pin {
@@ -149,7 +149,7 @@ index d2c8fde..0107e4b 100644
                  Some(p) => PINS.with_borrow(|pins| pins.get(p).map_or(null_mut(), |p| p.icon)),
                  None => b.icon,
              };
-@@ -582,6 +583,7 @@ pub(super) unsafe fn paint(hwnd: HWND) {
+@@ -677,6 +678,7 @@ pub(super) unsafe fn paint(hwnd: HWND) {
                  continue;
              }
              let ic = match b.pin {
@@ -158,10 +158,10 @@ index d2c8fde..0107e4b 100644
                  None => b.icon,
              };
 diff --git a/plugins/topbar/src/second.rs b/plugins/topbar/src/second.rs
-index 1564c98..32e6921 100644
+index 3167416..00ad130 100644
 --- a/plugins/topbar/src/second.rs
 +++ b/plugins/topbar/src/second.rs
-@@ -444,6 +444,7 @@ unsafe fn paint(hwnd: HWND) {
+@@ -656,6 +656,7 @@ unsafe fn paint(hwnd: HWND) {
                  continue;
              }
              let ic = match b.pin {

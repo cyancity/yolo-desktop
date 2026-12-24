@@ -1,0 +1,303 @@
+diff --git a/plugins/topbar/src/buttons.rs b/plugins/topbar/src/buttons.rs
+index 8db9a11..1dbc225 100644
+--- a/plugins/topbar/src/buttons.rs
++++ b/plugins/topbar/src/buttons.rs
+@@ -317,11 +317,23 @@ pub(super) fn refresh_status() {
+         refresh_discord();
+     }
+     unsafe {
++        if n.is_multiple_of(4) && tray::ensure_personal_players() {
++            menubar::refresh();
++            fly_refresh();
++            let bar = BAR.load(Relaxed) as HWND;
++            if !bar.is_null() {
++                repaint_if_changed(bar, false);
++            }
++        }
+         // icons of apps that died without NIM_DELETE
+         let gone = TAPPS.with_borrow_mut(|t| {
+             let n = t.len();
+             t.retain(|x| {
+-                let alive = IsWindow(x.hwnd) != 0;
++                let alive = if x.hwnd.is_null() {
++                    tray::player_key(x.uid).is_some_and(|key| tray::player_path(key).is_some())
++                } else {
++                    IsWindow(x.hwnd) != 0
++                };
+                 if !alive {
+                     DestroyIcon(x.icon);
+                 }
+@@ -331,6 +343,10 @@ pub(super) fn refresh_status() {
+         });
+         if gone {
+             fly_refresh(); // the open overflow flyout kept drawing the dead icon until the pointer moved over it (#737)
++            let bar = BAR.load(Relaxed) as HWND;
++            if !bar.is_null() {
++                repaint_if_changed(bar, false);
++            }
+         }
+         sync_host(); // kept in front of explorer's Shell_TrayWnd, over the bar
+     }
+diff --git a/plugins/topbar/src/tray.rs b/plugins/topbar/src/tray.rs
+index ac50fef..4c309f8 100644
+--- a/plugins/topbar/src/tray.rs
++++ b/plugins/topbar/src/tray.rs
+@@ -1,5 +1,8 @@
+ //! topbar: tray (split out of main.rs; shares its items through `super::*`).
+ use super::*;
++use windows_sys::Win32::System::Diagnostics::ToolHelp::{
++    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
++};
+ 
+ thread_local! {
+     pub(super) static SH_MSG: Cell<u32> = const { Cell::new(0) }; // "SHELLHOOK": window events for the shell (we are the shell hook window without explorer)
+@@ -202,6 +205,181 @@ pub(crate) unsafe fn announce() {
+     }
+ }
+ 
++// Some desktop players keep running without registering a visible Shell_NotifyIcon.
++// Keep a small process-backed fallback entry for supported personal music players.
++const PLAYER_CLOUDMUSIC: u32 = 0xF001;
++const PLAYER_SODAMUSIC: u32 = 0xF002;
++
++pub(crate) fn player_key(uid: u32) -> Option<&'static str> {
++    match uid {
++        PLAYER_CLOUDMUSIC => Some("cloudmusic.exe"),
++        PLAYER_SODAMUSIC => Some("sodamusic.exe"),
++        _ => None,
++    }
++}
++
++fn player_uid(key: &str) -> Option<u32> {
++    match key {
++        "cloudmusic.exe" => Some(PLAYER_CLOUDMUSIC),
++        "sodamusic.exe" => Some(PLAYER_SODAMUSIC),
++        _ => None,
++    }
++}
++
++fn player_tip(key: &str) -> &'static str {
++    match key {
++        "cloudmusic.exe" => "网易云音乐",
++        "sodamusic.exe" => "汽水音乐",
++        _ => "",
++    }
++}
++
++/// Keeps at most one visible tray entry per supported player.
++/// Removes the process-backed fallback only once a visible native Shell_NotifyIcon exists.
++unsafe fn dedup_personal_player(t: &mut Vec<TIcon>, key: &str) -> bool {
++    let has_visible_native = t.iter().any(|x| x.key.eq_ignore_ascii_case(key) && !x.hidden && !x.hwnd.is_null());
++    let mut kept_visible_native = false;
++    let mut kept_fallback = false;
++    let before = t.len();
++    t.retain(|x| {
++        if !x.key.eq_ignore_ascii_case(key) {
++            return true;
++        }
++        if x.hwnd.is_null() {
++            if has_visible_native || kept_fallback {
++                if !x.icon.is_null() {
++                    DestroyIcon(x.icon);
++                }
++                return false;
++            }
++            kept_fallback = true;
++            return true;
++        }
++        if x.hidden {
++            return true;
++        }
++        if kept_visible_native {
++            if !x.icon.is_null() {
++                DestroyIcon(x.icon);
++            }
++            false
++        } else {
++            kept_visible_native = true;
++            true
++        }
++    });
++    t.len() != before
++}
++
++/// Returns the executable path of a supported player when it is running.
++pub(crate) unsafe fn player_path(key: &str) -> Option<String> {
++    let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
++    if snap == INVALID_HANDLE_VALUE {
++        return None;
++    }
++    let mut e: PROCESSENTRY32W = zeroed();
++    e.dwSize = size_of::<PROCESSENTRY32W>() as u32;
++    let mut found = None;
++    if Process32FirstW(snap, &mut e) != 0 {
++        loop {
++            let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
++            let name = String::from_utf16_lossy(&e.szExeFile[..n]);
++            if name.eq_ignore_ascii_case(key) {
++                let p = OpenProcess(0x1000, 0, e.th32ProcessID);
++                if !p.is_null() {
++                    let (mut b, mut len) = ([0u16; 520], 520u32);
++                    if QueryFullProcessImageNameW(p, 0, b.as_mut_ptr(), &mut len) != 0 {
++                        found = Some(String::from_utf16_lossy(&b[..len as usize]));
++                    }
++                    CloseHandle(p);
++                }
++                if found.is_some() {
++                    break;
++                }
++            }
++            if Process32NextW(snap, &mut e) == 0 {
++                break;
++            }
++        }
++    }
++    CloseHandle(snap);
++    found
++}
++
++unsafe fn player_icon(path: &str) -> HICON {
++    let mut icon = null_mut();
++    let size = icon_sc(16).clamp(16, 96);
++    if PrivateExtractIconsW(wide(path).as_ptr(), 0, size, size, &mut icon, null_mut(), 1, 0) == 1 && !icon.is_null() {
++        icon
++    } else {
++        null_mut()
++    }
++}
++
++/// Adds process-backed entries for supported players that do not expose a visible native tray icon.
++/// Returns true when the bar needs a repaint.
++pub(crate) unsafe fn ensure_personal_players() -> bool {
++    let mut changed = false;
++    for key in ["cloudmusic.exe", "sodamusic.exe"] {
++        let running = player_path(key);
++        TAPPS.with_borrow_mut(|t| {
++            if dedup_personal_player(t, key) {
++                changed = true;
++            }
++            if t.iter().any(|x| x.key.eq_ignore_ascii_case(key) && !x.hidden) {
++                return;
++            }
++            let Some(path) = running.as_deref() else { return };
++            let Some(uid) = player_uid(key) else { return };
++            let icon = player_icon(path);
++            if icon.is_null() {
++                return;
++            }
++            t.push(TIcon {
++                hwnd: null_mut(),
++                pid: 0,
++                uid,
++                guid: [0; 16],
++                icon,
++                cb: 0,
++                ver: 0,
++                hidden: false,
++                tip: player_tip(key).into(),
++                key: key.into(),
++            });
++            changed = true;
++        });
++    }
++    changed
++}
++
++unsafe fn activate_personal_player(uid: u32) {
++    let Some(key) = player_key(uid) else { return };
++    let Some(path) = player_path(key) else { return };
++    let _ = Command::new(path).creation_flags(NO_WINDOW).spawn();
++}
++
++unsafe fn personal_player_menu(uid: u32) {
++    let Some(key) = player_key(uid) else { return };
++    let label = player_tip(key);
++    let shown = SHOWN.with_borrow(|s| s.as_ref().is_some_and(|v| v.iter().any(|k| k.eq_ignore_ascii_case(key))));
++    let items = vec![
++        fly::MItem::new(format!("打开{label}")),
++        fly::MItem::new(if shown { "移出托盘栏" } else { "固定到托盘栏" }),
++    ];
++    let (cx, _) = cursor();
++    fly::menu(cx, None, items, move |choice| unsafe {
++        match choice {
++            0 => activate_personal_player(uid),
++            1 => {
++                toggle_shown(key);
++                fly_refresh();
++            }
++            _ => {}
++        }
++    });
++}
++
+ pub(crate) fn hide_onedrive() -> bool {
+     // topbar.cfg sits next to the exe (the launcher writes it); no file or no line = OneDrive hidden
+     std::env::current_exe().ok().and_then(|e| std::fs::read_to_string(e.with_file_name("topbar.cfg")).ok()).is_none_or(|c| !c.contains("hide_onedrive=0"))
+@@ -345,6 +523,10 @@ pub(crate) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
+                         changed = true;
+                     }
+                 }
++                let key = x.key.clone();
++                if matches!(key.as_str(), "cloudmusic.exe" | "sodamusic.exe") {
++                    changed |= dedup_personal_player(t, &key);
++                }
+                 true
+             }
+             _ => true,
+@@ -596,6 +778,13 @@ pub(super) unsafe fn native_tray_click(t: (HWND, u32, u32, u32), left: bool) {
+     let qt = cb != 0 && favorites::telegram(hwnd, left);
+     let ver = if qt { 4 } else { ver };
+     if cb == 0 {
++        if hwnd.is_null() && player_key(uid).is_some() {
++            if left {
++                activate_personal_player(uid);
++            } else {
++                personal_player_menu(uid);
++            }
++        }
+         return;
+     }
+     let mut pid = 0u32;
+@@ -820,6 +1009,42 @@ mod tests {
+         assert_eq!(v, ["a.exe", "c.exe", "b.exe"]);
+     }
+ 
++    #[test]
++    fn personal_player_dedup_respects_hidden_native_icons() {
++        let make = |hwnd: usize, uid: u32, hidden: bool, key: &str| TIcon {
++            hwnd: hwnd as HWND,
++            pid: 0,
++            uid,
++            guid: [0; 16],
++            icon: null_mut(),
++            cb: 0,
++            ver: 0,
++            hidden,
++            tip: String::new(),
++            key: key.into(),
++        };
++        unsafe {
++            // Hidden native icon must NOT remove the process-backed fallback.
++            let mut list = vec![
++                make(0x1001, 1, true, "cloudmusic.exe"),
++                make(0, PLAYER_CLOUDMUSIC, false, "cloudmusic.exe"),
++            ];
++            assert!(!dedup_personal_player(&mut list, "cloudmusic.exe"));
++            assert_eq!(list.len(), 2);
++            assert!(list.iter().any(|x| x.hwnd.is_null() && !x.hidden));
++
++            // Visible native icon removes the fallback and keeps one visible native icon.
++            let mut list = vec![
++                make(0x1001, 1, false, "cloudmusic.exe"),
++                make(0, PLAYER_CLOUDMUSIC, false, "cloudmusic.exe"),
++                make(0x1002, 2, false, "cloudmusic.exe"),
++            ];
++            assert!(dedup_personal_player(&mut list, "cloudmusic.exe"));
++            assert_eq!(list.len(), 1);
++            assert_eq!(list[0].hwnd as usize, 0x1001);
++        }
++    }
++
+     #[test]
+     fn reads_an_icon_rect_query() {
+         // captured from Windows 11 26300

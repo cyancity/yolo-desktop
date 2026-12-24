@@ -1,10 +1,10 @@
 diff --git a/plugins/topbar/src/buttons.rs b/plugins/topbar/src/buttons.rs
-index a1309a4..b8f292e 100644
+index 6adf593..8db9a11 100644
 --- a/plugins/topbar/src/buttons.rs
 +++ b/plugins/topbar/src/buttons.rs
-@@ -506,7 +506,10 @@ pub(super) fn layout_for(w: i32, upper:bool) -> Layout {
+@@ -545,7 +545,10 @@ pub(super) fn layout_for(w: i32, upper:bool) -> Layout {
      let sys = (power.0 - sc(4) - sys_w(), power.0 - sc(4));
-     let wid = (sys.0 - widgets::width() - ime_width(), sys.0);
+     let wid = (sys.0 - widgets::width() - argus::width() - ime_width(), sys.0);
      let apps = (wid.0 - sc(24) * tray_count() as i32, wid.0);
 -    let apps = if menubar::on() && !upper { (end-menubar::drawer_width(),end) } else { apps };
 +    // When the upper menu bar is enabled, the lower Dock still owns the
@@ -14,7 +14,7 @@ index a1309a4..b8f292e 100644
      let sl = i18n::style::start_left();
      let btns_len = primary_n() as i32;
      let lead = lead_keys().len() as i32;
-@@ -620,7 +623,7 @@ pub(super) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
+@@ -659,7 +662,7 @@ pub(super) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
      };
      let first = || slot_key(0, lead_keys(), opt(Opt::StartFirst) != 0, sl);
      if x >= l.apps.0 {
@@ -24,7 +24,7 @@ index a1309a4..b8f292e 100644
      if !l.btn_x.is_empty() {
          let lead_n = l.lead + i32::from(!sl);
 diff --git a/plugins/topbar/src/menubar.rs b/plugins/topbar/src/menubar.rs
-index 2851a59..79f6bf8 100644
+index 2d6b085..5cd6c0c 100644
 --- a/plugins/topbar/src/menubar.rs
 +++ b/plugins/topbar/src/menubar.rs
 @@ -115,6 +115,40 @@ pub(super) unsafe fn draw_drawer(dc: HDC, l: &Layout, mid: i32, hot: i32) {
@@ -69,10 +69,10 @@ index 2851a59..79f6bf8 100644
      if !dock_glass::selected() {
          close();
 diff --git a/plugins/topbar/src/paint.rs b/plugins/topbar/src/paint.rs
-index 8a80c56..ceb5fce 100644
+index 3375668..99dbf7b 100644
 --- a/plugins/topbar/src/paint.rs
 +++ b/plugins/topbar/src/paint.rs
-@@ -627,6 +627,7 @@ pub(super) unsafe fn paint(hwnd: HWND) {
+@@ -722,6 +722,7 @@ pub(super) unsafe fn paint(hwnd: HWND) {
  
      if menubar::on() {
          menubar::draw_drawer(dc,&l,mid,hot);

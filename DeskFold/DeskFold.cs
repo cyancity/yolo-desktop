@@ -214,12 +214,16 @@ partial class DeskFold:Form {
   int w=r.Width*width/100,h=DefaultHeight(r,a[3]-a[1]);
   SetWindowPos(fg,IntPtr.Zero,r.Left+(r.Width-w)/2,r.Top+(r.Height-h)/2,w,h,0x4014);
  }
+ static bool IsDarkTheme(){
+  object v=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1);
+  return v is int&&(int)v==0;
+ }
  void Tick(object sender,EventArgs e){
   var fg=GetForegroundWindow();
   TrackStage(fg);
   try{Stage(fg);}catch(IOException){}catch(UnauthorizedAccessException){}
   if(++count%8!=1)return;
-  bool d=(int)Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1)==0;
+  bool d=IsDarkTheme();
   if(d!=dark){dark=d;DrawFrame();}
   if(!drawer)return;
   if(targetGroup>=0){

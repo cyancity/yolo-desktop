@@ -8,7 +8,7 @@ $work=Join-Path $env:TEMP ("YD-"+[guid]::NewGuid().ToString('N'))
 New-Item $work -ItemType Directory|Out-Null
 $bin=Join-Path $work 'bin'
 New-Item $bin -ItemType Directory|Out-Null
-$rust='70c5360e770ff2616b840f557eab0f437c14b1c4'
+$rust='adf32f898f7d269e6633189e2aa55e084e3cdb23'
 $stage='e24e80ca597dbb317bcf3b5387da81a68fe802ab'
 if($Latest){
  $rust=(Invoke-RestMethod https://api.github.com/repos/Lemxy/WinRust/releases/latest).tag_name
@@ -37,14 +37,15 @@ function New-PatchedSource($source,$ref,$folder,$patches,$expected){
  }finally{Pop-Location}
 }
 $series=Get-ChildItem "$repo/patches/winrust-main/*.patch" | Sort-Object Name
-New-PatchedSource $WinSource $rust "$work/rust" $series '397e6d695f5237183ea8b8eb25bcc56fe1abff7f'
-New-PatchedSource $StageSource $stage "$work/stage" @(Get-Item "$repo/patches/stage.patch","$repo/patches/stage-dialog-repaint.patch","$repo/patches/stage-qqmusic-edge.patch","$repo/patches/stage-browser-background.patch","$repo/patches/stage-browser-fallback.patch","$repo/patches/stage-depth.patch","$repo/patches/stage-restore-display.patch","$repo/patches/stage-primary-display.patch") '5ed960ef3735be598f25520d64be7253d6e3c2cb'
+New-PatchedSource $WinSource $rust "$work/rust" $series '4c7a1f73ee425d3a0ba2b08df57577848c66b1ac'
+New-PatchedSource $StageSource $stage "$work/stage" @(Get-Item "$repo/patches/stage.patch","$repo/patches/stage-dialog-repaint.patch","$repo/patches/stage-qqmusic-edge.patch","$repo/patches/stage-browser-background.patch","$repo/patches/stage-browser-fallback.patch","$repo/patches/stage-depth.patch","$repo/patches/stage-restore-display.patch","$repo/patches/stage-primary-display.patch","$repo/patches/stage-fast-monitor-check.patch") '8a671f475ee222cd14b547a37f60e8ff4a3082b1'
 if($CheckOnly){return}
 Push-Location "$work/rust"
 try{
  $env:RUSTFLAGS="-C target-feature=+crt-static --remap-path-prefix=$env:USERPROFILE=USER --remap-path-prefix=$pwd=SOURCE"
  cargo build --locked --release -p topbar -p rtaskmgr-win32 -p oxid-settings
- cargo test --locked --release -p topbar -- pin_restore file_manager music_target favorites custom_island dock_wake dock_scene capsule_hide fullscreen:: liquid:: fade:: chrome_profile pinmatch native_panel dock_glass tray:: clock personal::motion system_group speaker_highlight language_highlight tray_highlight lang:: island::
+ cargo test --locked --release -p topbar -- pin_restore file_manager music_target favorites custom_island dock_wake dock_scene capsule_hide fullscreen:: liquid:: fade:: chrome_profile pinmatch native_panel dock_glass tray:: clock personal::motion system_group speaker_highlight language_highlight tray_highlight lang:: island:: menubar:: icon_contrast::
+ cargo test --locked --release -p winrust-common
  Copy-Item target/release/topbar.exe,target/release/oxid-settings.exe,target/release/rtaskmgr-win32.exe $bin
 }finally{Pop-Location}
 Push-Location "$work/stage/stage_mgr_go"

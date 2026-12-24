@@ -24,7 +24,7 @@ partial class DeskFold {
  Bitmap oldGrid,cachedGrid;
  string gridKey;
  void InitMotion(){
-  dark=(int)Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1)==0;
+  dark=IsDarkTheme();
   frames.Tick+=delegate{Advance();};
   dwell.Tick+=delegate{
    dwell.Stop();
