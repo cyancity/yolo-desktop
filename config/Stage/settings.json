@@ -4,7 +4,7 @@
   "flightSpeed": 1,
   "hideInactive": true,
   "clickDesktopClears": true,
-  "minimizeToStrip": true,
+  "minimizeToStrip": false,
   "iconScale": 1.004093861579895,
   "spacing": 20,
   "tilt": 6,

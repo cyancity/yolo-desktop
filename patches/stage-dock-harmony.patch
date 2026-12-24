@@ -1,0 +1,678 @@
+diff --git a/stage_mgr_go/internal/app/app.go b/stage_mgr_go/internal/app/app.go
+index a5564f4..c84f84b 100644
+--- a/stage_mgr_go/internal/app/app.go
++++ b/stage_mgr_go/internal/app/app.go
+@@ -130,6 +130,9 @@ type display struct {
+ 	// refill is set when the apps on the stage closed and left it empty,
+ 	// for the apps there before them to come back.
+ 	refill bool
++	// cleared remembers the apps last tucked away by double-clicking blank
++	// wallpaper so a second double-click on an empty stage can bring them back.
++	cleared []string
+ 
+ 	cards  map[string]*cardState // per set key, what a card remembers between frames
+ 	scroll float32
+diff --git a/stage_mgr_go/internal/app/events.go b/stage_mgr_go/internal/app/events.go
+index ab80baa..2d04da7 100644
+--- a/stage_mgr_go/internal/app/events.go
++++ b/stage_mgr_go/internal/app/events.go
+@@ -419,11 +419,47 @@ func (a *App) minimizeTo(d *display, next []string) {
+ 	a.switchStage(d, next, 0, len(next) > 0, false)
+ }
+ 
++type minimizeSettleAction uint8
++
++const (
++	minimizeSettleNone minimizeSettleAction = iota
++	minimizeSettleClearStage
++	minimizeSettleClearStageAndFocusDesktop
++	minimizeSettleFollowForeground
++	minimizeSettleActivateLeft
++)
++
++// decideMinimizeSettle chooses what settleMinimize does after a native
++// taskbar minimize finishes its 100ms settle window:
++//   - If the user already switched to another valid unparked managed window
++//     during the settle period, follow that foreground switch instead of
++//     dropping it or clearing the stage under it.
++//   - If no windows remain on the stage, clear the stage to the desktop
++//     rather than pulling the previous stage back; when Windows handed focus
++//     to an off-screen parked window, also return focus to the desktop shell.
++//   - If other windows remain on the stage and Windows handed focus to a
++//     parked window, activate the front remaining window on the stage.
++func decideMinimizeSettle(leftCount int, fgParked, fgFollowable bool) minimizeSettleAction {
++	if fgFollowable {
++		return minimizeSettleFollowForeground
++	}
++	if leftCount == 0 {
++		if fgParked {
++			return minimizeSettleClearStageAndFocusDesktop
++		}
++		return minimizeSettleClearStage
++	}
++	if fgParked {
++		return minimizeSettleActivateLeft
++	}
++	return minimizeSettleNone
++}
++
+ // settleMinimize ends a minimize left to Windows, as Windows' own: the
+-// window is on the taskbar. Was it the last on its stage, the stage before
+-// comes back, as when the stage's windows close (refill); otherwise the
+-// stage stays, with the user in it rather than in a parked window that
+-// Windows may have handed the foreground to.
++// window stays minimized to the taskbar/Dock. If it was the last window on
++// its stage, clear the stage to the desktop instead of pulling the previous
++// stage back; if the user already switched to another unparked window during
++// the settle period, follow that foreground change.
+ func (a *App) settleMinimize(h winapi.HWND, t *minimizeTarget) {
+ 	if t.step != minimizeSettling {
+ 		return
+@@ -440,17 +476,29 @@ func (a *App) settleMinimize(h winapi.HWND, t *minimizeTarget) {
+ 			left = append(left, w)
+ 		}
+ 	}
+-	if len(left) == 0 {
+-		prev := t.d.model.Previous()
+-		debugf("minimized %x, last on the stage: back to %v", h, prev)
+-		if prev != nil {
+-			a.minimizeTo(t.d, prev)
++	fg := catalog.RootOwner(winapi.Foreground())
++	fgParked := fg != 0 && a.park.IsParked(fg)
++	fgFollowable := false
++	if fg != 0 && !fgParked && !catalog.IsDesktop(fg) {
++		if w, ok := a.listed(fg); ok && w.HWND != t.root {
++			if d := a.displayOf(w); d != nil && a.managed(d) && !d.model.OnStage(w.App) {
++				fgFollowable = true
++			}
+ 		}
+-		return
+ 	}
+-	fg := catalog.RootOwner(winapi.Foreground())
+-	debugf("minimized %x, %d left on the stage, foreground %x parked=%v", h, len(left), fg, a.park.IsParked(fg))
+-	if a.park.IsParked(fg) {
++	action := decideMinimizeSettle(len(left), fgParked, fgFollowable)
++	debugf("minimized %x, %d left on the stage, foreground %x parked=%v follow=%v action=%d", h, len(left), fg, fgParked, fgFollowable, action)
++	switch action {
++	case minimizeSettleFollowForeground:
++		a.onForeground(fg)
++	case minimizeSettleClearStage:
++		a.minimizeTo(t.d, nil)
++	case minimizeSettleClearStageAndFocusDesktop:
++		a.minimizeTo(t.d, nil)
++		if shell := winapi.ShellWindow(); shell != 0 {
++			winapi.Activate(shell)
++		}
++	case minimizeSettleActivateLeft:
+ 		winapi.Activate(left[0].HWND)
+ 	}
+ }
+@@ -570,6 +618,18 @@ func (a *App) updateCovered() {
+ 	}
+ }
+ 
++const (
++	foregroundSettle       = 70 * time.Millisecond
++	parkedForegroundSettle = 25 * time.Millisecond
++)
++
++func foregroundSettleDelay(parked bool) time.Duration {
++	if parked {
++		return parkedForegroundSettle
++	}
++	return foregroundSettle
++}
++
+ // onForeground follows the user to another window: its app takes the stage.
+ func (a *App) onForeground(h winapi.HWND) {
+ 	if !a.ready {
+@@ -590,12 +650,14 @@ func (a *App) onForeground(h winapi.HWND) {
+ 			a.media.capture([]winapi.HWND{prev}, false, time.Second, a.redraw)
+ 		}
+ 	}
+-	a.fg.prev = catalog.RootOwner(h)
++	root := catalog.RootOwner(h)
++	parked := a.park.IsParked(root)
++	a.fg.prev = root
+ 	if a.settings.StageList {
+ 		// The list of the stage's windows rings the one the user is in.
+ 		a.redraw()
+ 	}
+-	debugf("foreground %x %q at %v iconic=%v parked=%v", h, winapi.ClassName(h), winapi.WindowRect(h), winapi.IsIconic(h), a.park.IsParked(catalog.RootOwner(h)))
++	debugf("foreground %x %q at %v iconic=%v parked=%v", h, winapi.ClassName(h), winapi.WindowRect(h), winapi.IsIconic(h), parked)
+ 	if catalog.IsDesktop(h) {
+ 		// A single click only transfers focus to Explorer.
+ 		return
+@@ -604,7 +666,7 @@ func (a *App) onForeground(h winapi.HWND) {
+ 	if a.fg.timer != nil {
+ 		a.fg.timer.Stop()
+ 	}
+-	a.fg.timer = after(70*time.Millisecond, a.settleForeground)
++	a.fg.timer = after(foregroundSettleDelay(parked), a.settleForeground)
+ }
+ 
+ func sameProcess(a, b winapi.HWND) bool {
+@@ -613,6 +675,53 @@ func sameProcess(a, b winapi.HWND) bool {
+ 	return pa != 0 && pa == pb
+ }
+ 
++// desktopToggleTarget decides what double-clicking blank wallpaper does:
++//   - If the stage currently has windows, clear it to the strip and remember
++//     those apps in saveCleared.
++//   - If the stage is empty, restore the still-live apps from cleared (or
++//     fall back to prev when cleared has none) and activate them.
++func desktopToggleTarget(stage, cleared, prev []string, liveApps map[string]bool) (next, saveCleared []string, activate, ok bool) {
++	if len(stage) > 0 {
++		return nil, slices.Clone(stage), false, true
++	}
++	pick := func(apps []string) []string {
++		var out []string
++		for _, app := range apps {
++			if liveApps[app] && !slices.Contains(out, app) {
++				out = append(out, app)
++			}
++		}
++		return out
++	}
++	if restore := pick(cleared); len(restore) > 0 {
++		return restore, nil, true, true
++	}
++	if restore := pick(prev); len(restore) > 0 {
++		return restore, nil, true, true
++	}
++	return nil, nil, false, false
++}
++
++func (a *App) liveAppsOn(d *display) map[string]bool {
++	live := map[string]bool{}
++	for _, w := range a.windows {
++		if a.displayOf(w) == d {
++			live[w.App] = true
++		}
++	}
++	return live
++}
++
++func (a *App) toggleDesktopStage(d *display) {
++	a.windows = a.cat.Windows()
++	next, saveCleared, activate, ok := desktopToggleTarget(d.model.Stage(), d.cleared, d.model.Previous(), a.liveAppsOn(d))
++	if !ok {
++		return
++	}
++	d.cleared = saveCleared
++	a.switchStage(d, next, 0, activate, false)
++}
++
+ func (a *App) syncWallpaper() {
+ 	want := a.wantsWinDesktop() && a.settings.ClickDesktopClears
+ 	if want == (a.unhookWallpaper != nil) {
+@@ -626,7 +735,7 @@ func (a *App) syncWallpaper() {
+ 	unhook, err := winapi.HookWallpaperPair(func(first, cur winapi.Point) {
+ 		post(func() {
+ 			if d := a.desktopPair(first, cur); d != nil {
+-				a.switchStage(d, nil, 0, false, false)
++				a.toggleDesktopStage(d)
+ 			}
+ 		})
+ 	})
+@@ -646,9 +755,15 @@ func (a *App) desktopPair(first, cur winapi.Point) *display {
+ 		return nil
+ 	}
+ 	d := a.displayByHandle(winapi.MonitorFromPoint(cur))
+-	if d == nil || !a.managed(d) || d.model.Empty() {
++	if d == nil || !a.managed(d) {
+ 		return nil
+ 	}
++	if d.model.Empty() {
++		a.windows = a.cat.Windows()
++		if _, _, _, ok := desktopToggleTarget(nil, d.cleared, d.model.Previous(), a.liveAppsOn(d)); !ok {
++			return nil
++		}
++	}
+ 	// The strip lets clicks through wherever no card is: those reach the
+ 	// wallpaper and count.
+ 	if d.strip != nil && d.strip.visible && d.strip.rect.Contains(cur) && d.strip.over(cur) {
+@@ -703,7 +818,10 @@ func (a *App) settleForeground() {
+ 	if d.model.OnStage(w.App) {
+ 		// The foreground stayed on the stage: whatever closed is over.
+ 		a.closed.d = nil
+-		if a.park.IsParked(w.HWND) {
++		if a.park.IsMinimizedParked(w.HWND) && !winapi.IsIconic(w.HWND) {
++			a.park.Forget(w.HWND)
++			a.refreshSoon()
++		} else if a.park.IsParked(w.HWND) {
+ 			a.park.Unpark(w.HWND)
+ 			a.refreshSoon()
+ 		}
+@@ -712,6 +830,12 @@ func (a *App) settleForeground() {
+ 	if a.keepStage() {
+ 		return
+ 	}
++	if a.park.IsMinimizedParked(w.HWND) && !winapi.IsIconic(w.HWND) {
++		// Dock or Alt+Tab already natively restored this minimize-parked window
++		// onto the screen; forget its parked record before switchStage so the
++		// departing stage fades cleanly underneath without flying a ghost card.
++		a.park.Forget(w.HWND)
++	}
+ 	// The app comes with the apps of its set, as on macOS. The system
+ 	// already brought its window up: the stage it leaves fades under it.
+ 	// A companion, as a TortoiseSVN dialog opened from the file manager,
+diff --git a/stage_mgr_go/internal/app/minimize_test.go b/stage_mgr_go/internal/app/minimize_test.go
+index 847a693..22c6661 100644
+--- a/stage_mgr_go/internal/app/minimize_test.go
++++ b/stage_mgr_go/internal/app/minimize_test.go
+@@ -1,6 +1,7 @@
+ package app
+ 
+ import (
++	"slices"
+ 	"testing"
+ 	"time"
+ 
+@@ -42,3 +43,98 @@ func TestEndMinimizeStopsTheFollow(t *testing.T) {
+ 		t.Error("an ended minimize is still followed")
+ 	}
+ }
++
++func TestDecideMinimizeSettleAndForegroundDelay(t *testing.T) {
++	for _, c := range []struct {
++		name         string
++		left         int
++		fgParked     bool
++		fgFollowable bool
++		want         minimizeSettleAction
++	}{
++		{"last minimized to desktop", 0, false, false, minimizeSettleClearStage},
++		{"last minimized focus fell to parked", 0, true, false, minimizeSettleClearStageAndFocusDesktop},
++		{"last minimized user switched to unparked app", 0, false, true, minimizeSettleFollowForeground},
++		{"remaining window focus stayed on stage", 1, false, false, minimizeSettleNone},
++		{"remaining window focus fell to parked", 1, true, false, minimizeSettleActivateLeft},
++		{"remaining window user switched to unparked app", 1, false, true, minimizeSettleFollowForeground},
++	} {
++		if got := decideMinimizeSettle(c.left, c.fgParked, c.fgFollowable); got != c.want {
++			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
++		}
++	}
++
++	if got := foregroundSettleDelay(true); got != 25*time.Millisecond {
++		t.Fatalf("parked foreground settle delay = %v, want 25ms", got)
++	}
++	if got := foregroundSettleDelay(false); got != 70*time.Millisecond {
++		t.Fatalf("unparked foreground settle delay = %v, want 70ms", got)
++	}
++}
++
++func TestHandoverActivateEarlyAndCompositorWake(t *testing.T) {
++	if shouldActivateEarly(true, 1, false, true) {
++		t.Fatal("parked window must not be activated early while still off-screen")
++	}
++	if shouldActivateEarly(true, 1, true, false) {
++		t.Fatal("iconic window must not be activated early")
++	}
++	if shouldActivateEarly(false, 1, false, false) {
++		t.Fatal("non-activating handover must not activate early")
++	}
++	if shouldActivateEarly(true, 0, false, false) {
++		t.Fatal("zero focus hwnd must not activate early")
++	}
++	if !shouldActivateEarly(true, 1, false, false) {
++		t.Fatal("visible unparked window should still activate early")
++	}
++
++	if !needsCompositorWake("Chrome_WidgetWin_1") || !needsCompositorWake("chrome_widgetwin_1") {
++		t.Fatal("Chromium/Electron Chrome_WidgetWin_1 must trigger compositor redraw")
++	}
++	if needsCompositorWake("Notepad") || needsCompositorWake("CabinetWClass") {
++		t.Fatal("non-Chromium classes should not trigger compositor wake")
++	}
++}
++
++func TestDesktopToggleTargetRoundTripAndClosedApps(t *testing.T) {
++	live := map[string]bool{"chatgpt": true, "code": true, "chrome": true}
++
++	// 1. Non-empty stage -> clear and remember stage apps.
++	next, saved, act, ok := desktopToggleTarget([]string{"chatgpt", "code"}, nil, nil, live)
++	if !ok || len(next) != 0 || act || !slices.Equal(saved, []string{"chatgpt", "code"}) {
++		t.Fatalf("clear: got next=%v saved=%v act=%v ok=%v", next, saved, act, ok)
++	}
++
++	// 2. Empty stage -> restore remembered apps and activate.
++	next, saved2, act, ok := desktopToggleTarget(nil, saved, nil, live)
++	if !ok || !slices.Equal(next, []string{"chatgpt", "code"}) || len(saved2) != 0 || !act {
++		t.Fatalf("restore: got next=%v saved=%v act=%v ok=%v", next, saved2, act, ok)
++	}
++
++	// 3. Closed apps in cleared are skipped while still-live ones restore.
++	partialLive := map[string]bool{"code": true, "chrome": true}
++	next, _, act, ok = desktopToggleTarget(nil, []string{"chatgpt", "code"}, []string{"chrome"}, partialLive)
++	if !ok || !slices.Equal(next, []string{"code"}) || !act {
++		t.Fatalf("partial restore: got next=%v act=%v ok=%v", next, act, ok)
++	}
++
++	// 4. All cleared apps closed -> fall back to prev live apps; none live -> no-op.
++	next, _, act, ok = desktopToggleTarget(nil, []string{"chatgpt"}, []string{"chrome"}, map[string]bool{"chrome": true})
++	if !ok || !slices.Equal(next, []string{"chrome"}) || !act {
++		t.Fatalf("fallback prev: got next=%v act=%v ok=%v", next, act, ok)
++	}
++	if _, _, _, ok = desktopToggleTarget(nil, []string{"chatgpt"}, []string{"chrome"}, map[string]bool{}); ok {
++		t.Fatal("expected no-op when neither cleared nor prev has live apps")
++	}
++
++	// 5. Switched to a new app later -> double-clicking remembers the new app.
++	next, savedNew, act, ok := desktopToggleTarget([]string{"chrome"}, []string{"chatgpt"}, nil, live)
++	if !ok || len(next) != 0 || act || !slices.Equal(savedNew, []string{"chrome"}) {
++		t.Fatalf("remember new app: got next=%v saved=%v act=%v ok=%v", next, savedNew, act, ok)
++	}
++	next, _, act, ok = desktopToggleTarget(nil, savedNew, nil, live)
++	if !ok || !slices.Equal(next, []string{"chrome"}) || !act {
++		t.Fatalf("restore new app: got next=%v act=%v ok=%v", next, act, ok)
++	}
++}
+diff --git a/stage_mgr_go/internal/app/switch.go b/stage_mgr_go/internal/app/switch.go
+index 94c7bf5..3bea0bf 100644
+--- a/stage_mgr_go/internal/app/switch.go
++++ b/stage_mgr_go/internal/app/switch.go
+@@ -6,6 +6,7 @@ import (
+ 	"time"
+ 
+ 	"github.com/e1roy/stage_manager_for_windows/internal/catalog"
++	"github.com/e1roy/stage_manager_for_windows/internal/parking"
+ 	"github.com/e1roy/stage_manager_for_windows/internal/winapi"
+ )
+ 
+@@ -241,10 +242,22 @@ type handover struct {
+ 	homes map[winapi.HWND]winapi.Rect
+ }
+ 
++// shouldActivateEarly reports whether handover.takeOff may activate focus
++// before the flight lands. Parked windows are still off-screen during takeOff;
++// activating a parked Chromium/Electron window before it returns to a monitor
++// can leave its DirectComposition compositor suspended after SWP_NOREDRAW.
++func shouldActivateEarly(activate bool, focus winapi.HWND, iconic, parked bool) bool {
++	return activate && focus != 0 && !iconic && !parked
++}
++
++func needsCompositorWake(class string) bool {
++	return parking.NeedsCompositorWake(class)
++}
++
+ // takeOff runs once the flights cover the windows: the leaving windows go,
+-// and, as Windows does, the arriving window is activated before it flies
+-// rather than after it lands, so its title bar does not change color on
+-// arrival.
++// and, as Windows does, an already-visible arriving window is activated before
++// it flies so its title bar does not change color on arrival. Parked windows
++// wait until land() puts them back on screen.
+ func (h *handover) takeOff() {
+ 	// Not on a display gone or no longer managed since the flights left,
+ 	// nor once quitting: those windows went home already.
+@@ -261,7 +274,7 @@ func (h *handover) takeOff() {
+ 			delete(h.homes, w.HWND)
+ 		}
+ 	}
+-	if h.activate && h.focus != 0 && !winapi.IsIconic(h.focus) {
++	if shouldActivateEarly(h.activate, h.focus, winapi.IsIconic(h.focus), h.a.park.IsParked(h.focus)) {
+ 		h.early = true
+ 		ok := winapi.Activate(h.focus)
+ 		debugf("activate early %x ok=%v fg=%x", h.focus, ok, winapi.Foreground())
+@@ -296,6 +309,22 @@ func (h *handover) land() {
+ 		// with theirs.
+ 		h.a.correctBackground(h.departing)
+ 		h.a.park.UnparkUnder(h.front, parked...)
++		var wakeLater []winapi.HWND
++		for _, w := range parked {
++			if needsCompositorWake(winapi.ClassName(w)) {
++				winapi.Redraw(w)
++				wakeLater = append(wakeLater, w)
++			}
++		}
++		if len(wakeLater) > 0 {
++			after(45*time.Millisecond, func() {
++				for _, w := range wakeLater {
++					if winapi.IsWindow(w) && winapi.IsWindowVisible(w) && !winapi.IsIconic(w) && !h.a.park.IsParked(w) {
++						winapi.Redraw(w)
++					}
++				}
++			})
++		}
+ 		if h.activate && !h.early && h.focus != 0 {
+ 			ok := winapi.Activate(h.focus)
+ 			debugf("activate late %x ok=%v fg=%x", h.focus, ok, winapi.Foreground())
+diff --git a/stage_mgr_go/internal/parking/parking.go b/stage_mgr_go/internal/parking/parking.go
+index 694739b..22d9025 100644
+--- a/stage_mgr_go/internal/parking/parking.go
++++ b/stage_mgr_go/internal/parking/parking.go
+@@ -111,6 +111,30 @@ func (s *Service) Close() { s.closed = true }
+ // IsParked reports whether a window is parked.
+ func (s *Service) IsParked(h winapi.HWND) bool { _, ok := s.parked[h]; return ok }
+ 
++// IsMinimizedParked reports whether h is parked via native minimize
++// (browserPID != 0) rather than moved to an off-screen spot.
++func (s *Service) IsMinimizedParked(h winapi.HWND) bool {
++	p, ok := s.parked[h]
++	return ok && p.browserPID != 0
++}
++
++// Forget drops h (and any owned entries) from parking tracking without moving
++// or restoring it, e.g. when the taskbar/Dock already natively restored a
++// minimize-parked window.
++func (s *Service) Forget(h winapi.HWND) {
++	if _, ok := s.parked[h]; !ok {
++		delete(s.lifted, h)
++		delete(s.homing, h)
++		return
++	}
++	for w := range s.group(h) {
++		delete(s.parked, w)
++		delete(s.lifted, w)
++		delete(s.homing, w)
++	}
++	s.save()
++}
++
+ // Home returns where a parked window goes back to.
+ func (s *Service) Home(h winapi.HWND) (winapi.Rect, bool) {
+ 	p, ok := s.parked[h]
+@@ -131,20 +155,23 @@ func (s *Service) Park(h winapi.HWND) bool {
+ 		return false
+ 	}
+ 	// The windows it owns, the shadow some apps draw it in among them, wait
+-	// and come back where they are from it.
++	// and come back where they are from it. When h is parked via native
++	// minimize, Windows handles its owned windows together with it.
+ 	root := s.parked[h]
+-	dx, dy := root.Spot.X-from.Left, root.Spot.Y-from.Top
+-	shiftX, shiftY := root.Home.Left-from.Left, root.Home.Top-from.Top
+-	along := func(r winapi.Rect) (winapi.Rect, winapi.Point) {
+-		if at := r.Offset(dx, dy); !winapi.OnAnyMonitor(at) {
+-			return r.Offset(shiftX, shiftY), winapi.Point{X: at.Left, Y: at.Top}
++	if root.browserPID == 0 {
++		dx, dy := root.Spot.X-from.Left, root.Spot.Y-from.Top
++		shiftX, shiftY := root.Home.Left-from.Left, root.Home.Top-from.Top
++		along := func(r winapi.Rect) (winapi.Rect, winapi.Point) {
++			if at := r.Offset(dx, dy); !winapi.OnAnyMonitor(at) {
++				return r.Offset(shiftX, shiftY), winapi.Point{X: at.Left, Y: at.Top}
++			}
++			// Far enough from its owner to show there still, it waits apart.
++			return alone(r)
+ 		}
+-		// Far enough from its owner to show there still, it waits apart.
+-		return alone(r)
+-	}
+-	for _, o := range catalog.OwnedWindows(h) {
+-		if !s.IsParked(o) {
+-			s.parkOne(o, h, along)
++		for _, o := range catalog.OwnedWindows(h) {
++			if !s.IsParked(o) {
++				s.parkOne(o, h, along)
++			}
+ 		}
+ 	}
+ 	s.save()
+@@ -201,6 +228,13 @@ func (s *Service) UnparkUnder(front winapi.HWND, hs ...winapi.HWND) {
+ 	raise(home)
+ }
+ 
++// NeedsCompositorWake reports whether a window class (Chromium / Electron
++// DirectComposition hosts) needs an explicit Redraw after returning from an
++// off-screen parked spot so its occluded GPU compositor and hit-test tree wake.
++func NeedsCompositorWake(class string) bool {
++	return strings.EqualFold(class, "Chrome_WidgetWin_1")
++}
++
+ func (s *Service) unpark(h winapi.HWND) bool {
+ 	root, ok := s.parked[h]
+ 	if !ok {
+@@ -210,6 +244,9 @@ func (s *Service) unpark(h winapi.HWND) bool {
+ 	for w, p := range homes {
+ 		if pid, _ := winapi.ProcessID(w); pid != 0 && pid == s.parked[w].pid {
+ 			s.returnWindow(w, p)
++			if NeedsCompositorWake(winapi.ClassName(w)) {
++				winapi.Redraw(w)
++			}
+ 		}
+ 		delete(s.parked, w)
+ 	}
+@@ -521,9 +558,11 @@ func (s *Service) MinimizedHome(h winapi.HWND, pid uint32) (winapi.Rect, bool) {
+ 
+ func (s *Service) returnWindow(h winapi.HWND, to winapi.Point) {
+ 	if p := s.parked[h]; p.browserPID != 0 {
+-		// The fallback minimizes only after the browser has snapped home.
+-		// Leave its normal placement and restore-to-maximized flag intact.
+-		if pid, _ := winapi.ProcessID(h); pid == p.browserPID {
++		// The fallback minimizes only after the browser has snapped home, or
++		// when an app (e.g. ChatGPT/Codex) prefers native minimize parking.
++		// Leave its normal placement and restore-to-maximized flag intact, and
++		// do not disturb a window the taskbar/Dock already restored.
++		if pid, _ := winapi.ProcessID(h); pid == p.browserPID && winapi.IsIconic(h) {
+ 			winapi.ShowNoActivate(h)
+ 		}
+ 		return
+@@ -774,6 +813,18 @@ func centerOnPrimary(r winapi.Rect) winapi.Rect {
+ 	return winapi.Rect{Left: x, Top: y, Right: x + r.W(), Bottom: y + r.H()}
+ }
+ 
++// prefersMinimizePark reports whether a Chromium/Electron host (ChatGPT /
++// Codex with UpdateCompositorMemoryPolicyOnScreenChange) should be parked via
++// native minimize instead of moving off-screen where its DirectComposition
++// compositor gets evicted/suspended.
++func prefersMinimizePark(class, exe string) bool {
++	if !strings.EqualFold(class, "Chrome_WidgetWin_1") {
++		return false
++	}
++	base := filepath.Base(exe)
++	return strings.EqualFold(base, "ChatGPT.exe") || strings.EqualFold(base, "Codex.exe")
++}
++
+ // parkOne moves a window to the spot place picks for it from where it is,
+ // to come back to the home place picks.
+ func (s *Service) parkOne(h, owner winapi.HWND, place func(r winapi.Rect) (home winapi.Rect, spot winapi.Point)) bool {
+@@ -793,6 +844,13 @@ func (s *Service) parkOne(h, owner winapi.HWND, place func(r winapi.Rect) (home
+ 	if pid == 0 || (owner == 0 && s.Manages != nil && !s.Manages(home)) {
+ 		return false
+ 	}
++	if owner == 0 && prefersMinimizePark(winapi.ClassName(h), winapi.ProcessPath(pid)) {
++		s.parked[h] = parked{pid: pid, Home: home, Spot: spot, Owner: 0, At: time.Now(), browserPID: pid}
++		winapi.SetTransitionsDisabled(h, true)
++		winapi.Minimize(h)
++		s.logf("park %x %q via native minimize home %v", h, winapi.Title(h), home)
++		return true
++	}
+ 	if !move(h, spot) {
+ 		return false
+ 	}
+@@ -867,18 +925,23 @@ func land(h winapi.HWND, p winapi.Point) bool {
+ }
+ 
+ // save writes the journal. Parking still works without it, only recovery
+-// is lost, so a failure is logged rather than returned.
++// is lost, so a failure is logged rather than returned. Windows parked via
++// native minimize (browserPID != 0) stay on the taskbar and are omitted so
++// crash recovery or dock_wake never treat them as stranded off-screen.
+ func (s *Service) save() {
+-	if len(s.parked) == 0 {
++	entries := make([]entry, 0, len(s.parked))
++	for h, p := range s.parked {
++		if p.browserPID != 0 {
++			continue
++		}
++		entries = append(entries, entry{uint64(h), p.Home.Left, p.Home.Top, p.Spot.X, p.Spot.Y})
++	}
++	if len(entries) == 0 {
+ 		if err := os.Remove(s.journal); err != nil && !errors.Is(err, fs.ErrNotExist) {
+ 			log.Println("stagebar: removing the journal of parked windows:", err)
+ 		}
+ 		return
+ 	}
+-	entries := make([]entry, 0, len(s.parked))
+-	for h, p := range s.parked {
+-		entries = append(entries, entry{uint64(h), p.Home.Left, p.Home.Top, p.Spot.X, p.Spot.Y})
+-	}
+ 	if err := writeJournal(s.journal, entries); err != nil {
+ 		log.Println("stagebar: writing the journal of parked windows:", err)
+ 	}
+diff --git a/stage_mgr_go/internal/parking/parking_test.go b/stage_mgr_go/internal/parking/parking_test.go
+index 909a934..987f686 100644
+--- a/stage_mgr_go/internal/parking/parking_test.go
++++ b/stage_mgr_go/internal/parking/parking_test.go
+@@ -231,3 +231,60 @@ func TestEscapedBrowserFallback(t *testing.T) {
+ 		t.Error("ordinary minimize listed")
+ 	}
+ }
++
++func TestPrefersMinimizeParkAndSaveExcludesMinimizedParked(t *testing.T) {
++	for _, c := range []struct {
++		class, exe string
++		want       bool
++	}{
++		{"Chrome_WidgetWin_1", `C:\Program Files\WindowsApps\OpenAI.Codex\app\ChatGPT.exe`, true},
++		{"chrome_widgetwin_1", `C:\Apps\Codex.exe`, true},
++		{"Chrome_WidgetWin_1", `C:\Program Files\Google\Chrome\Application\chrome.exe`, false},
++		{"Notepad", `C:\Apps\ChatGPT.exe`, false},
++		{"CabinetWClass", `C:\Windows\explorer.exe`, false},
++	} {
++		if got := prefersMinimizePark(c.class, c.exe); got != c.want {
++			t.Errorf("prefersMinimizePark(%q, %q) = %v, want %v", c.class, c.exe, got, c.want)
++		}
++	}
++
++	dir := t.TempDir()
++	s := New(dir)
++	home := winapi.Rect{Left: 100, Top: 100, Right: 1200, Bottom: 900}
++
++	// Only a minimize-parked entry: save() must not write parked-windows.json.
++	s.parked[101] = parked{pid: 500, browserPID: 500, Home: home, Spot: winapi.Point{X: -2600, Y: 100}}
++	s.save()
++	if !s.IsMinimizedParked(101) {
++		t.Fatal("expected IsMinimizedParked(101) == true")
++	}
++	if _, err := os.Stat(s.journal); !os.IsNotExist(err) {
++		t.Fatalf("minimize-parked entry must not create journal, err=%v", err)
++	}
++
++	// Mixed with an off-screen parked entry: only the off-screen one is written.
++	s.parked[202] = parked{pid: 600, Home: home, Spot: winapi.Point{X: 4000, Y: 100}}
++	s.save()
++	if s.IsMinimizedParked(202) {
++		t.Fatal("expected IsMinimizedParked(202) == false")
++	}
++	entries, err := readJournal(s.journal)
++	if err != nil || len(entries) != 1 || entries[0].Handle != 202 {
++		t.Fatalf("journal should contain only off-screen handle 202, got %+v err=%v", entries, err)
++	}
++
++	// Forget clears parked, lifted, homing and updates journal.
++	s.lifted[101] = true
++	s.homing[101] = homing{to: winapi.Point{X: 100, Y: 100}}
++	s.Forget(101)
++	if s.IsParked(101) || s.IsMinimizedParked(101) || s.lifted[101] {
++		t.Fatal("Forget did not clear handle 101")
++	}
++	if _, ok := s.homing[101]; ok {
++		t.Fatal("Forget did not clear homing for handle 101")
++	}
++	s.Forget(202)
++	if _, err := os.Stat(s.journal); !os.IsNotExist(err) {
++		t.Fatalf("journal should be removed after forgetting last off-screen entry, err=%v", err)
++	}
++}

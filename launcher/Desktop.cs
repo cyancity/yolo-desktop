@@ -116,6 +116,17 @@ class Desktop {
  [DllImport("user32.dll")]static extern int GetWindowThreadProcessId(IntPtr h,out int id);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr h,StringBuilder buf,int len);
  [DllImport("user32.dll")]static extern bool PostMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern bool SystemParametersInfoW(int action,int param,string pvParam,int flags);
+ static void SetWallpaper(string path){
+  string full=Path.GetFullPath(path);
+  if(!File.Exists(full))throw new FileNotFoundException("壁纸文件不存在",full);
+  using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop",true)){
+   if(key==null)throw new IOException("无法打开桌面注册表项");
+   key.SetValue("WallpaperStyle","10");
+   key.SetValue("TileWallpaper","0");
+  }
+  if(!SystemParametersInfoW(20,0,full,3))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+ }
  static bool Own(Process p){
   try{return string.Equals(Path.GetDirectoryName(p.MainModule.FileName),bin,StringComparison.OrdinalIgnoreCase);}catch{return false;}
  }
@@ -177,6 +188,7 @@ class Desktop {
    if(mode=="--verify-draft"){Fetch(false,true);return 0;}
    if(mode=="--verify-mirror"){Fetch(false,true,true);return 0;}
    if(mode=="--verify"){Console.WriteLine(Verify(File.ReadAllText(args[1]),args[2]));return 0;}
+   if(mode=="--set-wallpaper"){if(args.Length<2||string.IsNullOrWhiteSpace(args[1]))return 1;SetWallpaper(args[1]);return 0;}
    if(mode=="--guard"){
     using(var bar=Process.GetProcessById(int.Parse(args[1]))){
      if(!Own(bar)||bar.ProcessName!="topbar")return 1;
@@ -220,7 +232,7 @@ class Desktop {
    if(Has("updates"))Start(Application.ExecutablePath,"--watch");
    return 0;
   }catch(Exception ex){
-   if(mode=="--verify-draft"||mode=="--verify-mirror"||mode=="--verify"||mode=="--watch"||mode=="--guard")return 1;
+   if(mode=="--verify-draft"||mode=="--verify-mirror"||mode=="--verify"||mode=="--watch"||mode=="--guard"||mode=="--set-wallpaper")return 1;
    if(mode=="--start")try{Stop();}catch(Exception){}
    MessageBox.Show(ex.Message,Name,MessageBoxButtons.OK,MessageBoxIcon.Warning);
    return 1;

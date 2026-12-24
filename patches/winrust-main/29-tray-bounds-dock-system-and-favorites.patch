@@ -1,5 +1,5 @@
 diff --git a/plugins/topbar/src/buttons.rs b/plugins/topbar/src/buttons.rs
-index 1dbc225..aa2807f 100644
+index 1dbc225..d686255 100644
 --- a/plugins/topbar/src/buttons.rs
 +++ b/plugins/topbar/src/buttons.rs
 @@ -335,6 +335,7 @@ pub(super) fn refresh_status() {
@@ -10,6 +10,70 @@ index 1dbc225..aa2807f 100644
                      DestroyIcon(x.icon);
                  }
                  alive
+@@ -552,7 +553,9 @@ pub(super) fn layout_for(w: i32, upper:bool) -> Layout {
+     }
+     let gap = sc(4);
+     let end = w - if upper {sc(9)+menubar::inset()} else if dock() { sc(18) + shadow_pad() } else { sc(6) };
+-    let clock = (end - if upper {menubar::time_width()}else{clock_w()}, end);
++    let pocket_span = if menubar::on() && !upper { menubar::pocket_span() } else { 0 };
++    let clock_end = end - pocket_span;
++    let clock = (clock_end - if upper {menubar::time_width()}else{clock_w()}, clock_end);
+     let power = if power_keys().is_empty() {
+         (clock.0, clock.0)
+     } else {
+@@ -561,10 +564,10 @@ pub(super) fn layout_for(w: i32, upper:bool) -> Layout {
+     let sys = (power.0 - sc(4) - sys_w(), power.0 - sc(4));
+     let wid = (sys.0 - widgets::width() - argus::width() - ime_width(), sys.0);
+     let apps = (wid.0 - sc(24) * tray_count() as i32, wid.0);
+-    // When the upper menu bar is enabled, the lower Dock still owns the
+-    // right-hand system controls. Keep its drawer immediately to the left of
+-    // the CPU, input, volume and clock cells instead of covering that area.
+-    let apps = if menubar::on() && !upper { (wid.0-menubar::drawer_width(),wid.0) } else { apps };
++    // When the tray palette is enabled, place the blue folder + favorites
++    // immediately left of CPU/system controls and keep the `...` button at
++    // the far right of the Dock (right of the clock).
++    let apps = if menubar::on() && !upper { (wid.0 - menubar::drawer_strip_width(), wid.0) } else { apps };
+     let sl = i18n::style::start_left();
+     let btns_len = primary_n() as i32;
+     let lead = lead_keys().len() as i32;
+@@ -678,7 +681,7 @@ pub(super) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
+     };
+     let first = || slot_key(0, lead_keys(), opt(Opt::StartFirst) != 0, sl);
+     if x >= l.apps.0 {
+-        return if menubar::on() && x < l.apps.1 { favorites::hit(&l,x) } else { status_hit(&l,x) };
++        return dock_right_hit(&l, x, menubar::on());
+     }
+     if !l.btn_x.is_empty() {
+         let lead_n = l.lead + i32::from(!sl);
+@@ -703,6 +706,19 @@ pub(super) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
+     if d < 0 && corner && n > 0 { first() } else if d < 0 || d % (l.bw + l.gap) >= l.bw || i >= n { NONE } else { slot_key(i, lead_keys(), opt(Opt::StartFirst) != 0, sl) }
+ }
+ 
++pub(super) unsafe fn dock_right_hit(l: &Layout, x: i32, menubar_on: bool) -> i32 {
++    if menubar_on {
++        if x < l.apps.1 {
++            return favorites::hit(l, x);
++        }
++        if x >= l.clock.1 {
++            let (pl, pr) = menubar::pocket_bounds(l);
++            return if x >= pl && x < pr { POCKET } else { NONE };
++        }
++    }
++    status_hit(l, x)
++}
++
+ pub(super) unsafe fn status_hit(l:&Layout,x:i32)->i32{
+     if x >= l.clock.1 {
+         return if mac_dock() { NONE } else { SHOWDESK };
+@@ -722,7 +738,7 @@ pub(super) unsafe fn status_hit(l:&Layout,x:i32)->i32{
+         let (lw, ww) = (sc(lang_slot()), sc(wifi_slot()));
+         let vol_end = lw + ww + sc(volume_slot());
+         let bat_end = vol_end + if BAT.get().0 >= 0 { sc(SYS_BAT) } else { 0 };
+-        let devs = !vert() && !devbat::list().is_empty();
++        let devs = !vert() && !dock() && !devbat::list().is_empty();
+         return if d < lw { LANG } else if d < lw + ww { WIFI_I } else if d < vol_end { VOL_I } else if d < bat_end || (!devs && BAT.get().0 >= 0) { BAT_I } else if devs { DEV_I } else { NONE };
+     }
+     if x >= l.sys.0 - ime_width() { return DOUBAO_IME; }
 diff --git a/plugins/topbar/src/events.rs b/plugins/topbar/src/events.rs
 index ef27988..5645c84 100644
 --- a/plugins/topbar/src/events.rs
@@ -23,10 +87,10 @@ index ef27988..5645c84 100644
  }
  
 diff --git a/plugins/topbar/src/favorites.rs b/plugins/topbar/src/favorites.rs
-index 07ce704..8f97fe1 100644
+index 07ce704..a45d9b9 100644
 --- a/plugins/topbar/src/favorites.rs
 +++ b/plugins/topbar/src/favorites.rs
-@@ -25,16 +25,41 @@ fn selected(icons: &[TIcon], list: &str, limit: usize) -> Vec<usize> {
+@@ -25,16 +25,82 @@ fn selected(icons: &[TIcon], list: &str, limit: usize) -> Vec<usize> {
      }
      out
  }
@@ -56,6 +120,37 @@ index 07ce704..8f97fe1 100644
 +    text
 +}
 +
++pub(super) fn covered_indices(icons: &[TIcon], list: &str, limit: usize) -> Vec<usize> {
++    let mut out = Vec::new();
++    for group in list.lines().take(limit) {
++        let keys: Vec<&str> = group.split('|').map(str::trim).filter(|k| !k.is_empty()).collect();
++        if keys.is_empty() {
++            continue;
++        }
++        let matched = keys.iter().any(|key| {
++            icons.iter().any(|t| {
++                !t.hidden
++                    && !t.key.is_empty()
++                    && t.key != "deskfold.exe"
++                    && t.key.eq_ignore_ascii_case(key)
++            })
++        });
++        if matched {
++            for (i, t) in icons.iter().enumerate() {
++                if !t.hidden
++                    && !t.key.is_empty()
++                    && t.key != "deskfold.exe"
++                    && keys.iter().any(|key| t.key.eq_ignore_ascii_case(key))
++                    && !out.contains(&i)
++                {
++                    out.push(i);
++                }
++            }
++        }
++    }
++    out
++}
++
  pub(super) fn indices() -> Vec<usize> {
      if !menubar::on() {
          return Vec::new();
@@ -67,13 +162,46 @@ index 07ce704..8f97fe1 100644
 +    let path = appdata_file("topbar-favorites.txt");
 +    let now = unsafe { now_ms() };
 +    let list = LIST.lock().map(|mut c| read_cached(&path, now, &mut c)).unwrap_or_default();
++    let limit = unsafe { GetSystemMetrics(SM_CXSCREEN) / 5 / pitch().max(1) }.clamp(0, 6) as usize;
++    TAPPS.with_borrow(|t| selected(t, &list, limit))
++}
++pub(super) fn covered() -> Vec<usize> {
++    if !menubar::on() {
++        return Vec::new();
++    }
++    let path = appdata_file("topbar-favorites.txt");
++    let now = unsafe { now_ms() };
++    let list = LIST.lock().map(|mut c| read_cached(&path, now, &mut c)).unwrap_or_default();
      let limit = unsafe { GetSystemMetrics(SM_CXSCREEN) / 5 / pitch().max(1) }.clamp(0, 6) as usize;
 -    TAPPS.with_borrow(|t| selected(t, list, limit))
-+    TAPPS.with_borrow(|t| selected(t, &list, limit))
++    TAPPS.with_borrow(|t| covered_indices(t, &list, limit))
  }
  pub(super) fn width() -> i32 {
      indices().len() as i32 * pitch()
-@@ -56,6 +81,17 @@ pub(super) fn hit(l: &Layout, x: i32) -> i32 {
+@@ -42,20 +108,34 @@ pub(super) fn width() -> i32 {
+ fn start(l: &Layout) -> i32 {
+     l.apps.0 + menubar::folder_width()
+ }
+-pub(super) fn hit(l: &Layout, x: i32) -> i32 {
+-    if x >= l.apps.1 {
++pub(super) fn hit_slots(l: &Layout, x: i32, folder_w: i32, fav_count: usize) -> i32 {
++    let fav_start = l.apps.0 + folder_w;
++    let fav_end = fav_start + fav_count as i32 * pitch();
++    if x < l.apps.0 || x >= fav_end {
+         NONE
+-    } else if x >= l.apps.1 - menubar::button_width() {
+-        POCKET
+-    } else if x < start(l) {
++    } else if x < fav_start {
+         DRAWER
+     } else {
+-        FIRST + (x - start(l)) / pitch().max(1)
++        FIRST + (x - fav_start) / pitch().max(1)
+     }
+ }
++pub(super) fn hit(l: &Layout, x: i32) -> i32 {
++    hit_slots(l, x, menubar::folder_width(), indices().len())
++}
  pub(super) fn center(l: &Layout, key: i32) -> i32 {
      start(l) + (key - FIRST) * pitch() + pitch() / 2
  }
@@ -91,7 +219,7 @@ index 07ce704..8f97fe1 100644
  pub(super) fn tip(key: i32) -> String {
      indices()
          .get((key - FIRST) as usize)
-@@ -237,4 +273,28 @@ mod tests {
+@@ -237,4 +317,57 @@ mod tests {
          assert!(!qt_tray("other.exe", "Qt6121TrayIconMessageWindowClass"));
          assert!(!qt_tray("telegram.exe", "Qt6121QWindowIcon"));
      }
@@ -119,7 +247,49 @@ index 07ce704..8f97fe1 100644
 +        assert_eq!((b1.left + b1.right) / 2, center(&l, FIRST + 1));
 +        assert_eq!((b0.top + b0.bottom) / 2, 32);
 +    }
++
++    #[test]
++    fn covered_indices_excludes_entire_matched_alias_group() {
++        let icon = |key: &str, hidden| TIcon {
++            hwnd: null_mut(),
++            pid: 0,
++            uid: 1,
++            guid: [0; 16],
++            icon: null_mut(),
++            cb: 0,
++            ver: 0,
++            hidden,
++            tip: String::new(),
++            key: key.into(),
++        };
++        let t = [
++            icon("magpie-windows-amd64.exe", false),
++            icon("busy magpie.exe", false),
++            icon("other.exe", false),
++            icon("wechat.exe", true),
++            icon("weixin.exe", false),
++            icon("unmatched.exe", false),
++        ];
++        let list = "magpie-windows-amd64.exe|busy magpie.exe\nwechat.exe|weixin.exe\nfoo.exe|bar.exe\n";
++        assert_eq!(selected(&t, list, 6), vec![0, 4]);
++        // Both aliases in the matched Magpie group (0 and 1) plus visible Weixin (4) are excluded;
++        // hidden WeChat (3), unrelated other (2), and unmatched group entries stay untouched.
++        assert_eq!(covered_indices(&t, list, 6), vec![0, 1, 4]);
++    }
  }
+diff --git a/plugins/topbar/src/geometry.rs b/plugins/topbar/src/geometry.rs
+index 2f40d55..1b656cb 100644
+--- a/plugins/topbar/src/geometry.rs
++++ b/plugins/topbar/src/geometry.rs
+@@ -179,7 +179,7 @@ pub(super) fn sys_w() -> i32 {
+     if mac_dock() {
+         return unsafe { mac::status().0.w }; // the Oxid dock lays the group out by its symbols' ink
+     }
+-    let devs = if vert() { 0 } else { SYS_DEV * devbat::list().len() as i32 }; // the side bar is too narrow for them
++    let devs = if vert() || dock() { 0 } else { SYS_DEV * devbat::list().len() as i32 }; // Dock omits peripheral battery; side bar is too narrow for them
+     sc(lang_slot() + wifi_slot() + volume_slot() + SYS_END + devs + if BAT.get().0 >= 0 { SYS_BAT } else { 0 })
+ }
+ 
 diff --git a/plugins/topbar/src/icon_contrast.rs b/plugins/topbar/src/icon_contrast.rs
 index ab1f49b..d2a09ca 100644
 --- a/plugins/topbar/src/icon_contrast.rs
@@ -158,11 +328,119 @@ index ab1f49b..d2a09ca 100644
 +        ICONS.with_borrow_mut(|c| c.clear());
 +    }
  }
+diff --git a/plugins/topbar/src/main.rs b/plugins/topbar/src/main.rs
+index 5c07cee..4c9b72f 100644
+--- a/plugins/topbar/src/main.rs
++++ b/plugins/topbar/src/main.rs
+@@ -907,7 +907,7 @@ unsafe fn tip_cx(l: &Layout, h: i32) -> i32 {
+         SEARCH | TASKVIEW => l.lead_pos(h).unwrap_or(l.x0) + l.bw / 2,
+         favorites::FIRST..=favorites::LAST => favorites::center(&l,h),
+         DRAWER => l.apps.0+menubar::folder_width()/2,
+-        POCKET => l.apps.1-menubar::button_width()/2,
++        POCKET => menubar::pocket_center(l),
+         CLOCK => (l.clock.0 + l.clock.1) / 2,
+         SHOWDESK => l.clock.1 + sc(3),
+         POW_R | POW_S | POW_H | KEYB => l.power.0 + power_keys().iter().position(|&k| k == h).unwrap_or(0) as i32 * sc(32) + sc(16),
 diff --git a/plugins/topbar/src/menubar.rs b/plugins/topbar/src/menubar.rs
-index 210a6b4..146ac26 100644
+index 210a6b4..3f7c438 100644
 --- a/plugins/topbar/src/menubar.rs
 +++ b/plugins/topbar/src/menubar.rs
-@@ -116,24 +116,61 @@ pub(super) unsafe fn draw_drawer(dc: HDC, l: &Layout, mid: i32, hot: i32) {
+@@ -35,18 +35,22 @@ pub(super) fn time_width() -> i32 {
+     sc(56)
+ }
+ 
++#[cfg(test)]
+ fn slots(width: i32, reserved: i32, island: i32, pitch: i32) -> usize {
+     ((width / 2 - reserved - island) / pitch.max(1)).clamp(0, 85) as usize
+ }
+-pub(super) fn capacity() -> usize {
+-    // Preserve access via overflow when the island expands or space runs low.
++pub(super) fn palette_pitch() -> i32 {
++    sc(28)
++}
++pub(super) fn palette_pad() -> i32 {
++    inset() + sc(10)
++}
++pub(super) fn palette_capacity() -> usize {
+     let sw = unsafe { GetSystemMetrics(SM_CXSCREEN) };
+-    let other = sc(14 + 24 + 32 * power_keys().len() as i32)
+-        + sys_w()
+-        + widgets::width()
+-        + ime_width()
+-        + time_width();
+-    slots(sw, other, sc(195), sc(24))
++    ((sw - sc(64)) / palette_pitch().max(1)).clamp(8, 32) as usize
++}
++pub(super) fn capacity() -> usize {
++    palette_capacity()
+ }
+ pub(super) fn drawer() -> Option<usize> {
+     TAPPS.with_borrow(|t| t.iter().position(|i| !i.hidden && i.key == "deskfold.exe"))
+@@ -59,7 +63,53 @@ pub(super) fn folder_width() -> i32 {
+     }
+ }
+ pub(super) fn button_width() -> i32 { icon_px()+sc(6) }
+-pub(super) fn drawer_width() -> i32 { folder_width()+favorites::width()+button_width() }
++pub(super) fn pocket_gap() -> i32 { sc(4) }
++pub(super) fn pocket_span() -> i32 { button_width() + pocket_gap() }
++pub(super) fn pocket_bounds(l: &Layout) -> (i32, i32) {
++    let left = l.clock.1 + pocket_gap();
++    (left, left + button_width())
++}
++pub(super) fn pocket_center(l: &Layout) -> i32 {
++    l.clock.1 + pocket_gap() + button_width() / 2
++}
++pub(super) fn drawer_strip_width() -> i32 {
++    let body = folder_width() + favorites::width();
++    if body > 0 { body + sc(4) } else { 0 }
++}
++fn palette_width(count: usize, chevron: bool, pad: i32, pitch: i32, min_w: i32, max_w: i32) -> i32 {
++    let slots = count + usize::from(chevron);
++    if slots == 0 {
++        return min_w.min(max_w);
++    }
++    (2 * pad + slots as i32 * pitch).max(min_w).min(max_w)
++}
++fn palette_slot_x(slot: usize, pad: i32, pitch: i32) -> i32 {
++    pad + slot as i32 * pitch
++}
++fn palette_hit_key(x: i32, count: usize, chevron: bool, pad: i32, pitch: i32) -> i32 {
++    let slots = count + usize::from(chevron);
++    if slots == 0 || pitch <= 0 || x < pad {
++        return NONE;
++    }
++    let slot = ((x - pad) / pitch) as usize;
++    if slot >= slots {
++        return NONE;
++    }
++    TAPP + slot as i32 + i32::from(!chevron)
++}
++pub(super) fn palette_icon_bounds(bar_slot: usize, chevron: bool, client: RECT) -> RECT {
++    let slot = bar_slot + usize::from(chevron);
++    let pitch = palette_pitch();
++    let cx = palette_slot_x(slot, palette_pad(), pitch) + pitch / 2;
++    let size = sc(17);
++    let top = (client.top + client.bottom) / 2 - size / 2;
++    RECT {
++        left: cx - size / 2,
++        top,
++        right: cx - size / 2 + size,
++        bottom: top + size,
++    }
++}
+ pub(super) unsafe fn drawer_click(left: bool) {
+     let t = drawer()
+         .and_then(|ix| TAPPS.with_borrow(|v| v.get(ix).map(|i| (i.hwnd, i.uid, i.cb, i.ver))));
+@@ -102,7 +152,7 @@ pub(super) unsafe fn draw_drawer(dc: HDC, l: &Layout, mid: i32, hot: i32) {
+         fill(dc, div_rect, mix(pal().bg, pal().text, 0.36), 0);
+     }
+     favorites::paint(dc,l,mid,hot);
+-    let cx = l.apps.1 - button_width()/2;
++    let cx = pocket_center(l);
+     draw_more(dc,cx,mid,visible(),ease(hv(POCKET, hot == POCKET)));
+     let Some(ix)=drawer() else {return};
+     let cx=l.apps.0+folder_width()/2;
+@@ -116,24 +166,62 @@ pub(super) unsafe fn draw_drawer(dc: HDC, l: &Layout, mid: i32, hot: i32) {
      });
  }
  
@@ -171,8 +449,9 @@ index 210a6b4..146ac26 100644
 +    let tb = RECT { left: l.sys.0, top, right: l.sys.1, bottom: bot };
 +    let lang_width = sc(lang_slot());
 +    let lang = language_highlight(tb.left, mid, lang_width, sc(12), sc(28));
++    let vx = tb.left + lang_width + sc(wifi_slot());
 +    let sys_grp = if !has_bat {
-+        let center = tb.left + lang_width + sc(wifi_slot()) + sc(volume_slot()) / 2;
++        let center = vx + sc(volume_slot()) / 2;
 +        icon_highlight(center, mid, sc(12))
 +    } else {
 +        RECT { left: tb.left + lang_width + sc(2), top: mid - sc(12), right: tb.right, bottom: mid + sc(12) }
@@ -216,9 +495,8 @@ index 210a6b4..146ac26 100644
 +        }
 +    }
  
--    let (tg, pg) = (hv(SYS_GRP, matches!(hot, WIFI_I | VOL_I | BAT_I) || fly::is_open(fly::Kind::Quick)), press_t(WIFI_I).max(press_t(VOL_I)).max(press_t(BAT_I)));
+     let (tg, pg) = (hv(SYS_GRP, matches!(hot, WIFI_I | VOL_I | BAT_I) || fly::is_open(fly::Kind::Quick)), press_t(WIFI_I).max(press_t(VOL_I)).max(press_t(BAT_I)));
 -    let grp = RECT { left: tb.left + lang_width, top, right: tb.right, bottom: bot };
-+    let (tg, pg) = (hv(SYS_GRP, matches!(hot, WIFI_I | VOL_I | BAT_I | DEV_I) || fly::is_open(fly::Kind::Quick)), press_t(WIFI_I).max(press_t(VOL_I)).max(press_t(BAT_I)));
      if tg > 0.01 || pg > 0.0 {
 -        fill(dc, grp, mix(mix(pal().bg, pal().hover, tg), pal().accent, 0.5 * pg), sc(7));
 +        if liquid::active(dc) {
@@ -231,7 +509,7 @@ index 210a6b4..146ac26 100644
      }
      SelectObject(dc, f_glyph);
      let (vol, muted) = VOL.get();
-@@ -141,12 +178,25 @@ pub(super) unsafe fn draw_bottom_system(dc: HDC, l: &Layout, hot: i32, top: i32,
+@@ -141,12 +229,25 @@ pub(super) unsafe fn draw_bottom_system(dc: HDC, l: &Layout, hot: i32, top: i32,
      let vx = tb.left + lang_width + sc(wifi_slot());
      text(dc, vg, RECT { left: vx, top, right: vx + sc(volume_slot()), bottom: bot }, if muted { BAD } else { pal().text }, DT_CENTER);
  
@@ -259,7 +537,40 @@ index 210a6b4..146ac26 100644
      text(dc, &dt, RECT { left: cb.left, top: mid - sc(1), right: cb.right, bottom: bot }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
  }
  pub(super) unsafe fn prepare() {
-@@ -218,6 +268,7 @@ pub(super) unsafe fn toggle() {
+@@ -189,18 +290,20 @@ pub(super) unsafe fn prepare() {
+     DwmSetWindowAttribute(h, 33, &corner as *const i32 as _, 4);
+ }
+ unsafe fn position() {
+-    let sw=GetSystemMetrics(SM_CXSCREEN);
+-    let l=layout_for(sw,true);
+-    let width=(sw-l.apps.0+sc(12)+inset()).min(sw-sc(8));
+-    let height=sc(44)+2*inset();
+-    let bar=BAR.load(Relaxed) as HWND;
+-    let mut r=RECT::default();
+-    GetWindowRect(bar,&mut r);
+-    let x=(r.right-shadow_pad()-width+inset()).clamp(sc(4),sw-width-sc(4));
+-    let y=if at_top(){r.bottom+sc(4)}else{r.top-height-sc(4)};
+-    let b=bounds();
+-    if (b.left,b.top,b.right-b.left,b.bottom-b.top)!=(x,y,width,height) {
+-        SetWindowPos(window(),HWND_TOPMOST,x,y,width,height,SWP_NOACTIVATE);
++    let sw = GetSystemMetrics(SM_CXSCREEN);
++    let icons = bar_idx().len();
++    let chevron = tray::chevron_shown();
++    let width = palette_width(icons, chevron, palette_pad(), palette_pitch(), sc(72), sw - sc(8));
++    let height = sc(44) + 2 * inset();
++    let bar = BAR.load(Relaxed) as HWND;
++    let mut r = RECT::default();
++    GetWindowRect(bar, &mut r);
++    // Align the palette's right edge with the Dock's right edge directly above `...`.
++    let x = (r.right - shadow_pad() - width + inset()).clamp(sc(4), (sw - width - sc(4)).max(sc(4)));
++    let y = if at_top() { r.bottom + sc(4) } else { r.top - height - sc(4) };
++    let b = bounds();
++    if (b.left, b.top, b.right - b.left, b.bottom - b.top) != (x, y, width, height) {
++        SetWindowPos(window(), HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE);
+     }
+ }
+ unsafe fn dismiss() {
+@@ -218,6 +321,7 @@ pub(super) unsafe fn toggle() {
      if !on(){return}
      if visible(){dismiss();return}
      position();
@@ -267,7 +578,7 @@ index 210a6b4..146ac26 100644
      OPEN_AT.set(now_ms());
      ShowWindow(window(),SW_SHOWNOACTIVATE);
      SetTimer(window(),7,24,None);
-@@ -226,6 +277,7 @@ pub(super) unsafe fn toggle() {
+@@ -226,6 +330,7 @@ pub(super) unsafe fn toggle() {
  pub(super) unsafe fn close() {
      let w = STRIP.replace(null_mut());
      if !w.is_null() {
@@ -275,7 +586,30 @@ index 210a6b4..146ac26 100644
          DestroyWindow(w);
      }
      OVER.set(NONE);
-@@ -262,12 +314,19 @@ unsafe fn paint_strip(hwnd: HWND) {
+@@ -240,8 +345,8 @@ pub(super) unsafe fn refresh() {
+     }
+ }
+ pub(super) unsafe fn chevron_x() -> i32 {
+-    let r=bounds();
+-    r.left+layout_for(r.right-r.left, true).apps.0+sc(12)
++    let r = bounds();
++    r.left + palette_pad() + palette_pitch() / 2
+ }
+ unsafe fn paint_strip(hwnd: HWND) {
+     let mut ps: PAINTSTRUCT = zeroed();
+@@ -254,37 +359,63 @@ unsafe fn paint_strip(hwnd: HWND) {
+         return;
+     }
+     let dc = CreateCompatibleDC(wdc);
+-    let (bitmap,bits) = paint::back_buffer(wdc,w,h,true);
++    let (bitmap, bits) = paint::back_buffer(wdc, w, h, true);
+     if bits.is_null() || dc.is_null() {
+-        if !bitmap.is_null(){DeleteObject(bitmap);}
+-        if !dc.is_null(){DeleteDC(dc);}
+-        EndPaint(hwnd,&ps);
++        if !bitmap.is_null() { DeleteObject(bitmap); }
++        if !dc.is_null() { DeleteDC(dc); }
++        EndPaint(hwnd, &ps);
          return;
      }
      let old = SelectObject(dc, bitmap);
@@ -283,25 +617,65 @@ index 210a6b4..146ac26 100644
 +    let _frame = glass.then(|| liquid::frame(dc, bits, w, h));
 +    let _pm = winrust_common::dwrite::premultiplied_scope(!glass);
      SetBkMode(dc, TRANSPARENT as i32);
-     let [txt, _, _, bold] = bar_fonts();
-     let of = SelectObject(dc, bold);
+-    let [txt, _, _, bold] = bar_fonts();
+-    let of = SelectObject(dc, bold);
++    let [_, f_small, f_glyph, _] = bar_fonts();
++    let of = SelectObject(dc, f_glyph);
      let col = pal();
 -    fill(dc, r, col.bg, 0);
 -    let bg=paint::background(bits,w,h);
+-    let l = layout_for(w, true);
 +    let bg = if glass {
 +        Vec::new()
 +    } else {
 +        dock_glass::surface(dc, r);
 +        paint::background(bits, w, h)
 +    };
-     let l = layout_for(w, true);
      let hot = OVER.get();
      let before = BUSY.replace(false);
-@@ -284,7 +343,11 @@ unsafe fn paint_strip(hwnd: HWND) {
-     let (_, dt) = clock_texts();
-     SelectObject(dc, bold);
-     text(dc, &dt, cb, col.text, DT_CENTER);
+-    let (top, bot) = (h / 2 - sc(12), h / 2 + sc(12));
+-    SelectObject(dc, txt);
+-    paint::status_row(dc, r, &l, hot, top, bot);
+-    let cb = RECT {
+-        left: l.clock.0,
+-        top,
+-        right: l.clock.1,
+-        bottom: bot,
+-    };
+-    glow(dc, CLOCK, hot == CLOCK, cb, col.bg, col.hover, sc(7));
+-    let (_, dt) = clock_texts();
+-    SelectObject(dc, bold);
+-    text(dc, &dt, cb, col.text, DT_CENTER);
 -    paint::present(hwnd,wdc,dc,bits,&bg,r,222);
++    let mid = h / 2;
++    let pad = palette_pad();
++    let pitch = palette_pitch();
++    let chevron = tray::chevron_shown();
++    let icons = bar_idx();
++    if chevron {
++        let cx = palette_slot_x(0, pad, pitch) + pitch / 2;
++        let open = IsWindowVisible(TRAYFLY.get()) != 0;
++        glow(dc, TAPP, hot == TAPP || open, icon_highlight(cx, mid, sc(13)), col.bg, col.hover, sc(7));
++        SelectObject(dc, f_glyph);
++        let glyph = if open { "\u{E70D}" } else { "\u{E70E}" };
++        text(dc, glyph, RECT { left: cx - pitch / 2, top: mid - sc(12), right: cx + pitch / 2, bottom: mid + sc(12) }, col.text, DT_CENTER);
++    }
++    let size = sc(17);
++    for (k, ix) in icons.iter().copied().enumerate() {
++        let slot = k + usize::from(chevron);
++        let key = TAPP + 1 + k as i32;
++        let cx = palette_slot_x(slot, pad, pitch) + pitch / 2;
++        glow(dc, key, hot == key, icon_highlight(cx, mid, sc(13)), col.bg, col.hover, sc(7));
++        TAPPS.with_borrow(|t| {
++            if let Some(item) = t.get(ix).filter(|v| !v.icon.is_null()) {
++                icon_contrast::draw(dc, cx - size / 2, mid - size / 2, item.icon, size);
++            }
++        });
++    }
++    if icons.is_empty() && !chevron {
++        SelectObject(dc, f_small);
++        text(dc, "—", RECT { left: 0, top: mid - sc(12), right: w, bottom: mid + sc(12) }, col.dim, DT_CENTER);
++    }
 +    if glass {
 +        liquid::present(hwnd, dc, bits, w, h);
 +    } else {
@@ -310,7 +684,22 @@ index 210a6b4..146ac26 100644
      SelectObject(dc, of);
      SelectObject(dc, old);
      DeleteObject(bitmap);
-@@ -418,3 +481,16 @@ fn palette_edges_have_partial_coverage_at_fractional_dpi() {
+@@ -297,13 +428,7 @@ unsafe fn paint_strip(hwnd: HWND) {
+     }
+ }
+ unsafe fn hit_at(x: i32) -> i32 {
+-    let r=bounds();
+-    let l = layout_for(r.right-r.left,true);
+-    if x >= l.apps.0 && x < l.clock.1 {
+-        status_hit(&l, x)
+-    } else {
+-        NONE
+-    }
++    palette_hit_key(x, bar_idx().len(), tray::chevron_shown(), palette_pad(), palette_pitch())
+ }
+ unsafe extern "system" fn proc(w: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+     let x = (lp & 0xffff) as i16 as i32;
+@@ -418,3 +543,87 @@ fn palette_edges_have_partial_coverage_at_fractional_dpi() {
          assert!(soft>h/3,"hard corner at {scale}");
      }
  }
@@ -323,15 +712,104 @@ index 210a6b4..146ac26 100644
 +    assert_eq!(lang.bottom - lang.top, sc(24));
 +    assert_eq!(grp_no_bat.bottom - grp_no_bat.top, sc(24));
 +    assert_eq!(grp_no_bat.right - grp_no_bat.left, sc(24));
++
 +    let (_, _, grp_bat) = bottom_system_highlights(&l, mid, true, 12, 52);
 +    assert_eq!(grp_bat.bottom - grp_bat.top, sc(24));
 +    assert_eq!(grp_bat.right, l.sys.1);
 +}
++
++#[test]
++fn dock_right_layout_and_hit_order_with_pocket_at_far_right() {
++    unsafe {
++        let mut l = layout_for(1600, false);
++        let end = 1600 - (sc(18) + shadow_pad());
++        let clock_end = end - pocket_span();
++        let clock_w_val = sc(64);
++        let sys_w_val = sc(lang_slot() + wifi_slot() + volume_slot() + SYS_END);
++        let wid_w_val = sc(30);
++        let ime_w_val = ime_width();
++        l.clock = (clock_end - clock_w_val, clock_end);
++        l.power = (l.clock.0, l.clock.0);
++        l.sys = (l.power.0 - sc(4) - sys_w_val, l.power.0 - sc(4));
++        l.wid = (l.sys.0 - wid_w_val - ime_w_val, l.sys.0);
++        let drawer_w = sc(34);
++        let fav_w = sc(28);
++        l.apps = (l.wid.0 - (drawer_w + fav_w + sc(4)), l.wid.0);
++
++        let pc = pocket_center(&l);
++        let (pl, pr) = pocket_bounds(&l);
++        assert!(l.apps.0 < l.apps.1);
++        assert!(l.apps.1 <= l.wid.0);
++        assert!(l.wid.0 <= l.sys.0);
++        assert!(l.sys.0 < l.sys.1);
++        assert!(l.sys.1 <= l.clock.0);
++        assert!(l.clock.0 < l.clock.1);
++        assert!(l.clock.1 < pl && pl < pc && pc < pr && pr <= end);
++
++        assert_eq!(favorites::hit_slots(&l, l.apps.0 + drawer_w / 2, drawer_w, 1), DRAWER);
++        assert_eq!(favorites::hit_slots(&l, l.apps.0 + drawer_w + fav_w / 2, drawer_w, 1), favorites::FIRST);
++        assert_eq!(favorites::hit_slots(&l, l.apps.0 + drawer_w + fav_w + sc(2), drawer_w, 1), NONE);
++        assert_eq!(dock_right_hit(&l, l.sys.0 + sc(lang_slot()) / 2, true), LANG);
++        let vol_cx = l.sys.0 + sc(lang_slot()) + sc(wifi_slot()) + sc(volume_slot()) / 2;
++        assert_eq!(dock_right_hit(&l, vol_cx, true), VOL_I);
++        assert_eq!(dock_right_hit(&l, (l.clock.0 + l.clock.1) / 2, true), CLOCK);
++        assert_eq!(dock_right_hit(&l, pc, true), POCKET);
++        assert_eq!(dock_right_hit(&l, pr + sc(2), true), NONE);
++        if ime_w_val > 0 {
++            assert_eq!(dock_right_hit(&l, l.sys.0 - ime_w_val / 2, true), DOUBAO_IME);
++        }
++        if widgets::meter_width() > 0 {
++            assert_eq!(dock_right_hit(&l, l.wid.0 + widgets::meter_width() / 2, true), CPU_METER);
++        }
++    }
++}
++
++#[test]
++fn pure_tray_palette_layout_and_hit_boundaries() {
++    let pad = 15;
++    let pitch = 28;
++    // Empty palette keeps minimum capsule width and returns NONE everywhere.
++    assert_eq!(palette_width(0, false, pad, pitch, 72, 1000), 72);
++    assert_eq!(palette_hit_key(pad + 5, 0, false, pad, pitch), NONE);
++
++    // 3 icons without overflow chevron: slots 0..3 -> TAPP+1..=TAPP+3.
++    assert_eq!(palette_width(3, false, pad, pitch, 72, 1000), 2 * pad + 3 * pitch);
++    assert_eq!(palette_hit_key(pad - 1, 3, false, pad, pitch), NONE);
++    assert_eq!(palette_hit_key(pad + 14, 3, false, pad, pitch), TAPP + 1);
++    assert_eq!(palette_hit_key(pad + pitch + 14, 3, false, pad, pitch), TAPP + 2);
++    assert_eq!(palette_hit_key(pad + 2 * pitch + 14, 3, false, pad, pitch), TAPP + 3);
++    assert_eq!(palette_hit_key(pad + 3 * pitch, 3, false, pad, pitch), NONE);
++
++    // 2 icons with overflow chevron: slot 0 -> TAPP, slots 1..3 -> TAPP+1..=TAPP+2.
++    assert_eq!(palette_width(2, true, pad, pitch, 72, 1000), 2 * pad + 3 * pitch);
++    assert_eq!(palette_hit_key(pad + 14, 2, true, pad, pitch), TAPP);
++    assert_eq!(palette_hit_key(pad + pitch + 14, 2, true, pad, pitch), TAPP + 1);
++    assert_eq!(palette_hit_key(pad + 2 * pitch + 14, 2, true, pad, pitch), TAPP + 2);
++    assert_eq!(palette_hit_key(pad + 3 * pitch, 2, true, pad, pitch), NONE);
++}
 diff --git a/plugins/topbar/src/tray.rs b/plugins/topbar/src/tray.rs
-index 4c309f8..a40be53 100644
+index 4c309f8..bbb470d 100644
 --- a/plugins/topbar/src/tray.rs
 +++ b/plugins/topbar/src/tray.rs
-@@ -248,6 +248,7 @@ unsafe fn dedup_personal_player(t: &mut Vec<TIcon>, key: &str) -> bool {
+@@ -142,8 +142,15 @@ pub(crate) unsafe fn sync_host() {
+             return;
+         }
+     }
+-    let l = layout_for(if vert() { c.bottom } else { c.right },menubar::visible());
+-    let n = notify_rect((l.apps.0, l.clock.1), c, vert());
++    let span = if menubar::visible() {
++        let pad = menubar::palette_pad();
++        (pad, (c.right - pad).max(pad))
++    } else {
++        let l = layout_for(if vert() { c.bottom } else { c.right }, false);
++        let right = if menubar::on() { menubar::pocket_bounds(&l).1 } else { l.clock.1 };
++        (l.apps.0, right)
++    };
++    let n = notify_rect(span, c, vert());
+     SetWindowPos(NOTIFY.get(), null_mut(), n.left, n.top, n.right - n.left, n.bottom - n.top, SWP_NOZORDER | SWP_NOACTIVATE);
+ }
+ 
+@@ -248,6 +255,7 @@ unsafe fn dedup_personal_player(t: &mut Vec<TIcon>, key: &str) -> bool {
          if x.hwnd.is_null() {
              if has_visible_native || kept_fallback {
                  if !x.icon.is_null() {
@@ -339,7 +817,7 @@ index 4c309f8..a40be53 100644
                      DestroyIcon(x.icon);
                  }
                  return false;
-@@ -260,6 +261,7 @@ unsafe fn dedup_personal_player(t: &mut Vec<TIcon>, key: &str) -> bool {
+@@ -260,6 +268,7 @@ unsafe fn dedup_personal_player(t: &mut Vec<TIcon>, key: &str) -> bool {
          }
          if kept_visible_native {
              if !x.icon.is_null() {
@@ -347,7 +825,7 @@ index 4c309f8..a40be53 100644
                  DestroyIcon(x.icon);
              }
              false
-@@ -646,13 +648,32 @@ unsafe fn screen_bounds(window: HWND, rect: RECT) -> Option<RECT> {
+@@ -646,13 +655,36 @@ unsafe fn screen_bounds(window: HWND, rect: RECT) -> Option<RECT> {
  }
  
  unsafe fn drawn_icon_bounds(index: usize) -> Option<RECT> {
@@ -370,21 +848,25 @@ index 4c309f8..a40be53 100644
 +    let use_palette = menubar::visible() && !drawer;
 +    let bar = if use_palette { menubar::window() } else { bar_hwnd };
      let main = client_bounds(bar).and_then(|client| {
++        if use_palette {
++            let rect = menubar::palette_icon_bounds(slot.unwrap_or(0), chevron_shown(), client);
++            return screen_bounds(bar, rect);
++        }
          let axis = if vert() { client.bottom } else { client.right };
 -        let tray_start = layout_for(axis,menubar::visible() && !drawer).apps.0;
 -        let along = if drawer {tray_start+(menubar::folder_width()-sc(24))/2} else if menubar::on() && !menubar::visible(){tray_start+menubar::folder_width()+(menubar::button_width()-sc(24))/2} else {tray_start + sc(24) * slot.map_or(0, |i| tray_slot(i,chevron_shown()) as i32)};
-+        let l = layout_for(axis, use_palette);
++        let l = layout_for(axis, false);
 +        let along = if drawer {
 +            l.apps.0 + (menubar::folder_width() - sc(24)) / 2
-+        } else if menubar_on && !menubar::visible() {
-+            l.apps.1 - menubar::button_width() + (menubar::button_width() - sc(24)) / 2
++        } else if menubar_on {
++            menubar::pocket_center(&l) - sc(12)
 +        } else {
 +            l.apps.0 + sc(24) * slot.map_or(0, |i| tray_slot(i, chevron_shown()) as i32)
 +        };
          screen_bounds(bar, main_icon_bounds(client, along))
      });
      let fly = TRAYFLY.get();
-@@ -726,9 +747,9 @@ pub(crate) unsafe extern "system" fn tray_proc(hwnd: HWND, msg: u32, wp: WPARAM,
+@@ -726,9 +758,9 @@ pub(crate) unsafe extern "system" fn tray_proc(hwnd: HWND, msg: u32, wp: WPARAM,
          if c.dw == 1 && c.cb as usize >= TRAY_DATA && !c.p.is_null() {
              // Icon animation sends a burst of NIM_MODIFY messages. Only an add/remove or
              // visibility change alters the tray layout, so do not rebuild the menu on every frame.
@@ -396,7 +878,122 @@ index 4c309f8..a40be53 100644
              second::invalidate(); // the icons kept on the other monitors' bars
              if changed {
                  crate::icon_contrast::clear_cache(); // replaced or removed icons may free handles the next icon reuses
-@@ -1339,6 +1360,26 @@ mod tests {
+@@ -827,19 +859,51 @@ pub(super) unsafe fn native_tray_click(t: (HWND, u32, u32, u32), left: bool) {
+     }
+ }
+ 
++/// Deterministic ordering for the Dock's pure tray palette:
++/// includes every visible icon except DeskFold and icons already covered by a
++/// matched Dock favorites alias group, ordered by `shown` (`topbar-tray.txt`)
++/// first and then lexicographically by lowercase exe name + uid.
++pub(super) fn palette_order(
++    icons: &[TIcon],
++    shown: Option<&[String]>,
++    covered: &[usize],
++    cap: usize,
++) -> (Vec<usize>, Vec<usize>) {
++    let mut v: Vec<usize> = icons
++        .iter()
++        .enumerate()
++        .filter(|(i, x)| !x.hidden && x.key != "deskfold.exe" && !covered.contains(i))
++        .map(|(i, _)| i)
++        .collect();
++    v.sort_by(|&a, &b| {
++        let rank = |i: usize| {
++            shown
++                .and_then(|s| s.iter().position(|k| k.eq_ignore_ascii_case(&icons[i].key)))
++                .unwrap_or(usize::MAX)
++        };
++        rank(a)
++            .cmp(&rank(b))
++            .then_with(|| icons[a].key.cmp(&icons[b].key))
++            .then_with(|| icons[a].uid.cmp(&icons[b].uid))
++            .then_with(|| a.cmp(&b))
++    });
++    let overflow = if v.len() > cap { v.split_off(cap) } else { Vec::new() };
++    (v, overflow)
++}
++
+ /// Indices into TAPPS of the icons kept on the bar; the rest live in the chevron flyout ("every icon" keeps none there).
+ pub(crate) fn bar_idx() -> Vec<usize> {
+     let shown = SHOWN.with_borrow(|s| s.clone());
++    if menubar::on() {
++        let covered = favorites::covered();
++        let cap = menubar::palette_capacity();
++        return TAPPS.with_borrow(|t| palette_order(t, shown.as_deref(), &covered, cap).0);
++    }
+     let all = i18n::style::tray_all();
+     TAPPS.with_borrow(|t| {
+         let mut v: Vec<usize> = t.iter().enumerate().filter(|(_, x)| !x.hidden && (all || shown.as_ref().is_some_and(|s| s.contains(&x.key)))).map(|(i, _)| i).collect();
+         // the saved list is also the order (#821); icons not in it keep the order they registered in, after the others
+         v.sort_by_key(|&i| shown.as_ref().and_then(|s| s.iter().position(|k| *k == t[i].key)).unwrap_or(usize::MAX));
+-        if menubar::on() {
+-            let direct = favorites::indices();
+-            v.retain(|&i| t[i].key != "deskfold.exe" && !direct.contains(&i));
+-            v.truncate(menubar::capacity());
+-        }
+         v
+     })
+ }
+@@ -902,9 +966,14 @@ pub(crate) fn tray_slot(k: usize, chevron: bool) -> usize {
+ 
+ /// Indices into TAPPS of the icons only the flyout shows (everything not kept on the bar).
+ pub(crate) fn over_idx() -> Vec<usize> {
+-    let mut bar = bar_idx();
+-    bar.extend(favorites::indices());
+-    TAPPS.with_borrow(|t| (0..t.len()).filter(|i| !t[*i].hidden && !(menubar::on() && t[*i].key=="deskfold.exe") && !bar.contains(i)).collect())
++    if menubar::on() {
++        let shown = SHOWN.with_borrow(|s| s.clone());
++        let covered = favorites::covered();
++        let cap = menubar::palette_capacity();
++        return TAPPS.with_borrow(|t| palette_order(t, shown.as_deref(), &covered, cap).1);
++    }
++    let bar = bar_idx();
++    TAPPS.with_borrow(|t| (0..t.len()).filter(|i| !t[*i].hidden && !bar.contains(i)).collect())
+ }
+ 
+ /// Adds `key` to the shown list, or removes it when it is already there.
+@@ -1009,6 +1078,39 @@ mod tests {
+         assert_eq!(v, ["a.exe", "c.exe", "b.exe"]);
+     }
+ 
++    #[test]
++    fn palette_order_sorts_shown_first_then_lexicographic_without_duplicates() {
++        let icon = |key: &str, uid: u32, hidden: bool| TIcon {
++            hwnd: null_mut(),
++            pid: 0,
++            uid,
++            guid: [0; 16],
++            icon: null_mut(),
++            cb: 0,
++            ver: 0,
++            hidden,
++            tip: String::new(),
++            key: key.into(),
++        };
++        let t = [
++            icon("zeta.exe", 1, false),
++            icon("deskfold.exe", 1, false),
++            icon("alpha.exe", 2, false),
++            icon("magpie-windows-amd64.exe", 1, false),
++            icon("busy magpie.exe", 1, false),
++            icon("beta.exe", 1, false),
++            icon("alpha.exe", 1, false),
++            icon("hidden.exe", 1, true),
++        ];
++        let shown = vec!["beta.exe".to_string(), "zeta.exe".to_string()];
++        // Indices 3 and 4 belong to a covered favorite alias group (Magpie).
++        let covered = vec![3, 4];
++        let (in_palette, overflow) = palette_order(&t, Some(&shown), &covered, 3);
++        // Expected order: beta(5), zeta(0), alpha uid1(6) -> overflow: alpha uid2(2).
++        assert_eq!(in_palette, vec![5, 0, 6]);
++        assert_eq!(overflow, vec![2]);
++    }
++
+     #[test]
+     fn personal_player_dedup_respects_hidden_native_icons() {
+         let make = |hwnd: usize, uid: u32, hidden: bool, key: &str| TIcon {
+@@ -1339,6 +1441,26 @@ mod tests {
          }
      }
  

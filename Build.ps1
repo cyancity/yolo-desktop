@@ -37,21 +37,21 @@ function New-PatchedSource($source,$ref,$folder,$patches,$expected){
  }finally{Pop-Location}
 }
 $series=Get-ChildItem "$repo/patches/winrust-main/*.patch" | Sort-Object Name
-New-PatchedSource $WinSource $rust "$work/rust" $series '4c7a1f73ee425d3a0ba2b08df57577848c66b1ac'
-New-PatchedSource $StageSource $stage "$work/stage" @(Get-Item "$repo/patches/stage.patch","$repo/patches/stage-dialog-repaint.patch","$repo/patches/stage-qqmusic-edge.patch","$repo/patches/stage-browser-background.patch","$repo/patches/stage-browser-fallback.patch","$repo/patches/stage-depth.patch","$repo/patches/stage-restore-display.patch","$repo/patches/stage-primary-display.patch","$repo/patches/stage-fast-monitor-check.patch") '8a671f475ee222cd14b547a37f60e8ff4a3082b1'
+New-PatchedSource $WinSource $rust "$work/rust" $series 'c50d932d02e2d504f72bbd8618e2d1dbd83b82e7'
+New-PatchedSource $StageSource $stage "$work/stage" @(Get-Item "$repo/patches/stage.patch","$repo/patches/stage-dialog-repaint.patch","$repo/patches/stage-qqmusic-edge.patch","$repo/patches/stage-browser-background.patch","$repo/patches/stage-browser-fallback.patch","$repo/patches/stage-depth.patch","$repo/patches/stage-restore-display.patch","$repo/patches/stage-primary-display.patch","$repo/patches/stage-fast-monitor-check.patch","$repo/patches/stage-explorer-filter.patch","$repo/patches/stage-dock-harmony.patch") '6b7b41455ea058f95ee44d82bbae80dd85e5a300'
 if($CheckOnly){return}
 Push-Location "$work/rust"
 try{
  $env:RUSTFLAGS="-C target-feature=+crt-static --remap-path-prefix=$env:USERPROFILE=USER --remap-path-prefix=$pwd=SOURCE"
  cargo build --locked --release -p topbar -p rtaskmgr-win32 -p oxid-settings
- cargo test --locked --release -p topbar -- pin_restore file_manager music_target favorites custom_island dock_wake dock_scene capsule_hide fullscreen:: liquid:: fade:: chrome_profile pinmatch native_panel dock_glass tray:: clock personal::motion system_group speaker_highlight language_highlight tray_highlight lang:: island:: menubar:: icon_contrast::
+ cargo test --locked --release -p topbar -- pin_restore file_manager music_target favorites custom_island dock_wake dock_scene capsule_hide fullscreen:: liquid:: fade:: chrome_profile pinmatch native_panel dock_glass tray:: clock personal::motion system_group speaker_highlight language_highlight tray_highlight lang:: island:: menubar:: icon_contrast:: shared:: explorer_window_filter hidden_window_filter
  cargo test --locked --release -p winrust-common
  Copy-Item target/release/topbar.exe,target/release/oxid-settings.exe,target/release/rtaskmgr-win32.exe $bin
 }finally{Pop-Location}
 Push-Location "$work/stage/stage_mgr_go"
 try{
  $env:STAGEMANAGER_DATA_DIR="$work/stage-test"
- go test ./...
+ go test -p 1 ./...
  go vet ./...
  go tool mygo build
  Copy-Item build/windows-amd64/StageManagerForWindows.exe $bin

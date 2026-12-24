@@ -15,7 +15,7 @@ $actual=@(Get-ChildItem $base -File -Recurse -Force|ForEach-Object {
 })
 if(Compare-Object $listed $actual){throw 'Unexpected, missing or duplicated config file. Review the install list.'}
 function Read-Setting([string]$Path,[string]$Name,[bool]$Installed){
- if($Name -eq 'WinRust/Tray/panel.ico'){return (Get-FileHash -LiteralPath $Path).Hash}
+ if($Name -in @('WinRust/Tray/panel.ico','Wallpaper/default-wallpaper.jpg')){return (Get-FileHash -LiteralPath $Path).Hash}
  $text=[IO.File]::ReadAllText($Path).Replace("`r`n","`n").TrimEnd()
  if(!$Installed -and $text -match '(?im)(?:[a-z]:[\\/]|\\\\|https?://|@|S-1-5-\d+|%userprofile%|^alias\.|^.*(?:password|secret|token|apikey)\s*=)'){throw "Review private data in $Name"}
  switch($Name){

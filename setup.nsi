@@ -105,6 +105,11 @@ Section /o "允许向 LRCLIB 发送歌名和歌手查询歌词" Lyrics
  SetOverwrite on
  SetOutPath "$INSTDIR"
 SectionEnd
+Section /o "替换为 YOLO Desktop 推荐配套壁纸" Wallpaper
+ ExecWait '"$INSTDIR\DesktopControl.exe" --set-wallpaper "$LOCALAPPDATA\YoloDesktop\Wallpaper\default-wallpaper.jpg"' $0
+ FileOpen $1 "$LOCALAPPDATA\YoloDesktop\wallpaper-asked.on" w
+ FileClose $1
+SectionEnd
 Section -Finish
  SetOutPath "$LOCALAPPDATA\YoloDesktop\WinRust\Island"
  SetOverwrite off
@@ -122,6 +127,19 @@ Section -Finish
  WriteRegStr HKCU "${KEY}" "Publisher" "cyancity"
  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegStr HKCU "${KEY}" "Components" "$Flags"
+ ${Unless} ${Silent}
+  ${IfNot} ${SectionIsSelected} ${Wallpaper}
+   ${IfNot} ${FileExists} "$LOCALAPPDATA\YoloDesktop\wallpaper-asked.on"
+    MessageBox MB_ICONQUESTION|MB_YESNO|MB_DEFBUTTON2 "已同步 YOLO Desktop 配套暗色壁纸到本地。是否立即替换为这套桌面壁纸？$\r$\n（不会删除原壁纸，随时可在 Windows 个性化中切回）" /SD IDNO IDYES wallpaper_apply
+    Goto wallpaper_mark
+    wallpaper_apply:
+    ExecWait '"$INSTDIR\DesktopControl.exe" --set-wallpaper "$LOCALAPPDATA\YoloDesktop\Wallpaper\default-wallpaper.jpg"' $0
+    wallpaper_mark:
+    FileOpen $1 "$LOCALAPPDATA\YoloDesktop\wallpaper-asked.on" w
+    FileClose $1
+   ${EndIf}
+  ${EndIf}
+ ${EndUnless}
  ExecWait '"$INSTDIR\DesktopControl.exe" --start' $0
  StrCmp $0 0 done
  DeleteRegValue HKCU "${RUNKEY}" "YoloDesktop"
@@ -181,6 +199,7 @@ FunctionEnd
  !insertmacro MUI_DESCRIPTION_TEXT ${Stage} "窗口预览与切换动效，双击桌面空白处收起。"
  !insertmacro MUI_DESCRIPTION_TEXT ${Drawer} "已分组的快捷方式会隐藏，右键文件夹可关闭。配合台前调度，可按 Ctrl + Alt + 滚轮调整窗口。"
  !insertmacro MUI_DESCRIPTION_TEXT ${Lyrics} "优先读取本地 LRC。缺失时允许查询 LRCLIB 并在本机缓存结果。不勾选仍可使用本地歌词。"
+ !insertmacro MUI_DESCRIPTION_TEXT ${Wallpaper} "同步维护者同款深蓝暗色壁纸，仅勾选或确认后替换，原壁纸文件不受影响。"
  !insertmacro MUI_DESCRIPTION_TEXT ${Task} "从开始菜单打开，保留系统任务管理器。"
  !insertmacro MUI_DESCRIPTION_TEXT ${Login} "登录当前 Windows 账户后启动桌面组件。"
  !insertmacro MUI_DESCRIPTION_TEXT ${Updates} "运行期间每 30 分钟向 GitHub 检查一次。点击同意后下载并验证签名。"

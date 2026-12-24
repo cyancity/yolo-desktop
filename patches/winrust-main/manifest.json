@@ -26,7 +26,9 @@
       "18-tray-flicker.patch",
       "20-dock-system-controls.patch",
       "28-capsule-liquid-glass-fix.patch",
-      "29-tray-bounds-dock-system-and-favorites.patch"
+      "29-tray-bounds-dock-system-and-favorites.patch",
+      "30-explorer-window-filter.patch",
+      "31-topbar-anti-hang-and-perf.patch"
     ],
     "personal_mods": [
       "01-storage-theme.patch",

@@ -1,0 +1,142 @@
+diff --git a/plugins/topbar/src/apps.rs b/plugins/topbar/src/apps.rs
+index b6f8cd7..432d24c 100644
+--- a/plugins/topbar/src/apps.rs
++++ b/plugins/topbar/src/apps.rs
+@@ -48,16 +48,57 @@ pub(super) unsafe fn exe_raw(h: HWND) -> String {
+     if ok == 0 { String::new() } else { String::from_utf16_lossy(&b[..n as usize]) }
+ }
+ 
++/// Only real File Explorer user windows may represent `explorer.exe` in the taskbar.
++/// Windows' shell host keeps internal helper windows (e.g. `MiracastConnectionWindow`,
++/// `MS_WebcheckMonitor`, `TabletPenServiceHelperClass`, `SystemTray_Main`) that must never
++/// be surfaced as taskbar apps.
++pub(super) fn explorer_window_allowed(class: &str) -> bool {
++    class.eq_ignore_ascii_case("CabinetWClass")
++        || class.eq_ignore_ascii_case("ExploreWClass")
++        || class == "#32770"
++        || class.eq_ignore_ascii_case("OperationStatusWindow")
++}
++
++/// Native Windows Explorer is a multi-window shell host and never hides a user folder window
++/// to the tray; clicking its pin when no folder window is open must launch a new window instead
++/// of unhiding an internal shell helper window.
++pub(super) fn hidden_window_allowed_exe(exe: &str) -> bool {
++    !exe.is_empty() && !winrust_common::files::windows_explorer(exe)
++}
++
++/// Reject known Windows shell/host helper classes even if matched by `hidden_window_of`.
++pub(super) fn hidden_window_allowed_class(class: &str) -> bool {
++    const BLOCKED: &[&str] = &[
++        "MiracastConnectionWindow",
++        "MS_WebcheckMonitor",
++        "TabletPenServiceHelperClass",
++        "SystemTray_Main",
++        "Progman",
++        "WorkerW",
++        "Shell_TrayWnd",
++        "Shell_SecondaryTrayWnd",
++        "Windows.UI.Core.CoreWindow",
++        "Windows.UI.Composition.DesktopWindowContentBridge",
++        "XamlExplorerHostIslandWindow",
++        "topbar",
++    ];
++    !BLOCKED.iter().any(|b| class.eq_ignore_ascii_case(b))
++}
++
+ pub(super) unsafe extern "system" fn collect(h: HWND, lp: LPARAM) -> i32 {
+     let ex = GetWindowLongW(h, GWL_EXSTYLE) as u32;
+     let mut cloaked = 0u32; // UWP windows that are suspended / on another desktop are visible but cloaked
+     DwmGetWindowAttribute(h, 14, &mut cloaked as *mut _ as *mut _, 4);
+-    let mut cls = [0u16; 32];
+-    let n = GetClassNameW(h, cls.as_mut_ptr(), 32) as usize;
+-    let ours = String::from_utf16_lossy(&cls[..n]) == "topbar";
++    let mut cls = [0u16; 128];
++    let n = GetClassNameW(h, cls.as_mut_ptr(), cls.len() as i32) as usize;
++    let class = String::from_utf16_lossy(&cls[..n]);
++    let ours = class == "topbar";
+     let skipped = SKIP.with_borrow(|s| s.contains(&h));
+     if IsWindowVisible(h) != 0 && winrust_common::window_list::owner_allows(!GetWindow(h, GW_OWNER).is_null(), ex) && cloaked == 0 && !ours && winrust_common::window_list::listed(GetWindowTextLengthW(h) > 0, ex, GetWindowLongW(h, GWL_STYLE) as u32) && app_style(ex) && !skipped {
+-        (*(lp as *mut Vec<HWND>)).push(h);
++        let exe = exe_of(h);
++        if !winrust_common::files::windows_explorer(&exe) || explorer_window_allowed(&class) {
++            (*(lp as *mut Vec<HWND>)).push(h);
++        }
+     }
+     1
+ }
+@@ -69,6 +110,9 @@ pub(super) use winrust_common::window_list::app_style;
+ /// app hidden to the tray (or hidden by ShowWindow) looks "not running"; a click would launch a second instance,
+ /// which a single-instance app forwards to the hidden one and exits, and nothing appears.
+ pub(super) unsafe fn hidden_window_of(exe: &str) -> Option<HWND> {
++    if !hidden_window_allowed_exe(exe) {
++        return None;
++    }
+     struct Find { exe: String, found: Option<HWND> }
+     unsafe extern "system" fn find(h: HWND, lp: LPARAM) -> i32 {
+         let f = &mut *(lp as *mut Find);
+@@ -87,8 +131,13 @@ pub(super) unsafe fn hidden_window_of(exe: &str) -> Option<HWND> {
+             && (GetWindowTextLengthW(h) > 0 || ex & WS_EX_APPWINDOW != 0)
+             && exe_of(h) == f.exe
+         {
+-            f.found = Some(h);
+-            return 0;
++            let mut cls = [0u16; 128];
++            let n = GetClassNameW(h, cls.as_mut_ptr(), cls.len() as i32) as usize;
++            let class = String::from_utf16_lossy(&cls[..n]);
++            if hidden_window_allowed_class(&class) {
++                f.found = Some(h);
++                return 0;
++            }
+         }
+         1
+     }
+@@ -958,4 +1007,49 @@ mod tests {
+         assert_eq!(cache.borrow().get("a.exe").copied(), Some(10));
+         assert_eq!(cache.borrow().get("b.exe").copied(), Some(20));
+     }
++
++    #[test]
++    fn explorer_window_filter_allows_only_real_file_explorer_classes() {
++        for allowed in ["CabinetWClass", "cabinetwclass", "ExploreWClass", "#32770", "OperationStatusWindow"] {
++            assert!(explorer_window_allowed(allowed), "should allow {allowed}");
++        }
++        for blocked in [
++            "MiracastConnectionWindow",
++            "MS_WebcheckMonitor",
++            "TabletPenServiceHelperClass",
++            "Progman",
++            "WorkerW",
++            "Shell_TrayWnd",
++            "Shell_SecondaryTrayWnd",
++            "SystemTray_Main",
++            "",
++        ] {
++            assert!(!explorer_window_allowed(blocked), "should block {blocked}");
++        }
++    }
++
++    #[test]
++    fn hidden_window_filter_blocks_explorer_and_shell_helper_classes() {
++        assert!(!hidden_window_allowed_exe(""));
++        assert!(!hidden_window_allowed_exe("explorer.exe"));
++        assert!(!hidden_window_allowed_exe(r"C:\Windows\explorer.exe"));
++        assert!(!hidden_window_allowed_exe(r"c:\windows\EXPLORER.EXE"));
++        assert!(hidden_window_allowed_exe(r"C:\Program Files\App\app.exe"));
++        assert!(hidden_window_allowed_exe(r"C:\Program Files\WinRust\rust-explorer.exe"));
++
++        for blocked in [
++            "MiracastConnectionWindow",
++            "MS_WebcheckMonitor",
++            "TabletPenServiceHelperClass",
++            "SystemTray_Main",
++            "Progman",
++            "WorkerW",
++            "Shell_TrayWnd",
++            "Shell_SecondaryTrayWnd",
++        ] {
++            assert!(!hidden_window_allowed_class(blocked), "should block {blocked}");
++        }
++        assert!(hidden_window_allowed_class("Chrome_WidgetWin_1"));
++        assert!(hidden_window_allowed_class("Qt663QWindowIcon"));
++    }
+ }

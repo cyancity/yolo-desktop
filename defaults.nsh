@@ -43,3 +43,5 @@
  File "config\WinRust\windows-looks.txt"
  SetOutPath "$LOCALAPPDATA\YoloDesktop\WinRust\Tray"
  File "config\WinRust\Tray\panel.ico"
+ SetOutPath "$LOCALAPPDATA\YoloDesktop\Wallpaper"
+ File "config\Wallpaper\default-wallpaper.jpg"

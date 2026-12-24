@@ -1,0 +1,108 @@
+diff --git a/stage_mgr_go/internal/catalog/catalog.go b/stage_mgr_go/internal/catalog/catalog.go
+index da30cd4..d1d4f93 100644
+--- a/stage_mgr_go/internal/catalog/catalog.go
++++ b/stage_mgr_go/internal/catalog/catalog.go
+@@ -59,16 +59,34 @@ const (
+ )
+ 
+ var excludedClasses = map[string]bool{
+-	"Progman":                true,
+-	"WorkerW":                true,
+-	"Shell_TrayWnd":          true,
+-	"Shell_SecondaryTrayWnd": true,
+-	coreWindowClass:          true,
++	"Progman":                     true,
++	"WorkerW":                     true,
++	"Shell_TrayWnd":               true,
++	"Shell_SecondaryTrayWnd":      true,
++	"MiracastConnectionWindow":    true,
++	"MS_WebcheckMonitor":          true,
++	"TabletPenServiceHelperClass": true,
++	"SystemTray_Main":             true,
++	coreWindowClass:               true,
+ 	// The Start menu, search and the notification center of Windows 11.
+ 	"Windows.UI.Composition.DesktopWindowContentBridge": true,
+ 	"XamlExplorerHostIslandWindow":                      true,
+ }
+ 
++// allowedWindowClass reports whether a window of class belonging to exe may
++// be managed by Stage Manager. Internal Windows shell helper classes are
++// always excluded, and explorer.exe may only surface real File Explorer
++// folder windows (CabinetWClass / ExploreWClass).
++func allowedWindowClass(class, exe string) bool {
++	if excludedClasses[class] {
++		return false
++	}
++	if settings.ExeName(exe) == "explorer" {
++		return strings.EqualFold(class, "CabinetWClass") || strings.EqualFold(class, "ExploreWClass")
++	}
++	return true
++}
++
+ // IsDesktop reports whether a window is the wallpaper.
+ func IsDesktop(h winapi.HWND) bool {
+ 	c := winapi.ClassName(h)
+@@ -225,6 +243,9 @@ func (c *Catalog) inspect(h, fg winapi.HWND, floating bool) (Window, bool) {
+ 		return Window{}, false
+ 	}
+ 	id := c.resolve(h, class, pid)
++	if !allowedWindowClass(class, id.exe) {
++		return Window{}, false
++	}
+ 	if c.filter != nil && !c.filter[settings.ExeName(id.exe)] {
+ 		return Window{}, false
+ 	}
+diff --git a/stage_mgr_go/internal/catalog/catalog_test.go b/stage_mgr_go/internal/catalog/catalog_test.go
+new file mode 100644
+index 0000000..04a531a
+--- /dev/null
++++ b/stage_mgr_go/internal/catalog/catalog_test.go
+@@ -0,0 +1,48 @@
++//go:build windows
++
++package catalog
++
++import "testing"
++
++func TestAllowedWindowClassFiltersExplorerAndShellHelpers(t *testing.T) {
++	for _, cls := range []string{
++		"MiracastConnectionWindow",
++		"MS_WebcheckMonitor",
++		"TabletPenServiceHelperClass",
++		"SystemTray_Main",
++		"Progman",
++		"WorkerW",
++		"Shell_TrayWnd",
++		"Shell_SecondaryTrayWnd",
++	} {
++		if !excludedClasses[cls] {
++			t.Fatalf("expected %q in excludedClasses", cls)
++		}
++		if allowedWindowClass(cls, `C:\Windows\explorer.exe`) {
++			t.Fatalf("expected explorer helper %q to be blocked", cls)
++		}
++		if allowedWindowClass(cls, `C:\Program Files\App\app.exe`) {
++			t.Fatalf("expected excluded class %q to be blocked for any exe", cls)
++		}
++	}
++
++	for _, exe := range []string{`C:\Windows\explorer.exe`, `c:\windows\EXPLORER.EXE`, `explorer.exe`} {
++		for _, allowed := range []string{"CabinetWClass", "cabinetwclass", "ExploreWClass"} {
++			if !allowedWindowClass(allowed, exe) {
++				t.Fatalf("expected %q for %q to be allowed", allowed, exe)
++			}
++		}
++		for _, blocked := range []string{"#32770", "OperationStatusWindow", "UnknownExplorerHelper", ""} {
++			if allowedWindowClass(blocked, exe) {
++				t.Fatalf("expected %q for %q to be blocked", blocked, exe)
++			}
++		}
++	}
++
++	if !allowedWindowClass("Chrome_WidgetWin_1", `C:\Program Files\Google\Chrome\Application\chrome.exe`) {
++		t.Fatal("expected normal app window to be allowed")
++	}
++	if !allowedWindowClass("#32770", `C:\Windows\System32\notepad.exe`) {
++		t.Fatal("expected normal app dialog to be allowed")
++	}
++}

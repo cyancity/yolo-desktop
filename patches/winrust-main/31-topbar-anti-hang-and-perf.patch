@@ -1,0 +1,1148 @@
+diff --git a/common/src/desktop.rs b/common/src/desktop.rs
+index f4b84b7..c4b1428 100644
+--- a/common/src/desktop.rs
++++ b/common/src/desktop.rs
+@@ -1,54 +1,84 @@
+ //! Win+D without Explorer: minimize every app window, press again to bring the same windows back. `toggle_primary` does
+ //! the same for the primary monitor's windows only; `toggle_shortcut` is what the Show desktop shortcut runs, one or the
+ //! other by the user's choice. Used by reshell and topbar (keyboard hook) and rs-shell (when it is the shell).
+-use std::{path::{Path, PathBuf}, sync::Mutex};
++use std::{path::{Path, PathBuf}, sync::Mutex, thread, time::{Duration, Instant}};
+ use crate::window_list;
+ use windows_sys::{
+     core::BOOL,
+     Win32::{Foundation::{HWND, LPARAM}, Graphics::{Dwm::DwmGetWindowAttribute, Gdi::{GetMonitorInfoW, MONITORINFO, MONITOR_DEFAULTTONULL, MonitorFromWindow}}, UI::WindowsAndMessaging::*},
+ };
+ 
+-/// The windows the last press minimized, and the ones that stayed open through it (a window that refuses to minimize).
+-static HIDDEN: Mutex<(Vec<isize>, Vec<isize>)> = Mutex::new((Vec::new(), Vec::new()));
++/// Each toggle remembers only its own windows. A press takes the list out while it works.
++static HIDDEN: Mutex<Toggle> = Mutex::new(Toggle::EMPTY);
++static PRIMARY: Mutex<Toggle> = Mutex::new(Toggle::EMPTY);
++
++struct Toggle {
++    last: Option<Shown>,
++    pending: usize,
++}
++
++impl Toggle {
++    const EMPTY: Self = Self { last: Some(Shown { hidden: Vec::new(), stayed: Vec::new() }), pending: 0 };
++}
++
++/// Never hold the list lock across a window call or the wait. Replay overlapping presses on the updated list.
++fn press(state: &Mutex<Toggle>, act: impl FnOnce(&mut Shown) -> (usize, usize), again: impl FnOnce()) -> (usize, usize) {
++    let mut st = state.lock().unwrap();
++    let Some(mut shown) = st.last.take() else {
++        st.pending += 1;
++        return (0, 0);
++    };
++    drop(st);
++    let report = act(&mut shown);
++    let mut st = state.lock().unwrap();
++    st.last = Some(shown);
++    if st.pending != 0 {
++        st.pending -= 1;
++        drop(st);
++        again();
++    }
++    report
++}
+ 
+ /// The next press brings the windows back if nothing changed since: they are all still minimized and no window was
+ /// opened meanwhile. Anything else on screen means "minimize": after a window was brought back by hand the old list
+ /// must not turn the next press into a silent "restore". A window that stays open however often it is minimized (a
+ /// background app's helper window) does not count as "something opened": it kept every press from restoring.
+ pub fn toggle() {
+-    toggle_report();
++    thread::spawn(toggle_report);
+ }
+ 
+-/// `toggle`, and what it did: (windows minimized, windows brought back).
++/// Run on this thread and report (windows minimized, windows brought back), or (0, 0) if queued.
+ pub fn toggle_report() -> (usize, usize) {
+-    let mut st = HIDDEN.lock().unwrap();
+-    unsafe {
+-        let v = open_windows();
+-        let untouched = !st.0.is_empty() && st.0.iter().all(|&h| IsWindow(h as HWND) == 0 || IsIconic(h as HWND) != 0) && v.iter().all(|h| st.1.contains(h));
+-        if untouched || v.is_empty() {
+-            // back in the order they lay in: the lowest first, so the one that was in front ends in front
+-            st.0.iter().rev().for_each(|&h| { if IsWindow(h as HWND) != 0 { ShowWindow(h as HWND, SW_RESTORE); } });
+-            let n = st.0.len();
+-            *st = (Vec::new(), Vec::new());
+-            (0, n)
+-        } else {
+-            v.iter().for_each(|&h| { ShowWindow(h as HWND, SW_MINIMIZE); });
+-            let stayed = open_windows();
+-            *st = (v.into_iter().filter(|h| !stayed.contains(h)).collect(), stayed);
+-            (st.0.len(), 0)
++    press(&HIDDEN, |st| all_press(st, &mut Live), toggle)
++}
++
++fn all_press(st: &mut Shown, d: &mut impl Desk) -> (usize, usize) {
++    let open = d.open();
++    let untouched = !st.hidden.is_empty() && st.hidden.iter().all(|&h| !d.exists(h) || d.iconic(h)) && open.iter().all(|h| st.stayed.contains(h));
++    if untouched || open.is_empty() {
++        for &h in st.hidden.iter().rev() {
++            if d.exists(h) {
++                d.restore(h);
++            }
+         }
++        settle(d, &st.hidden, false);
++        let n = st.hidden.len();
++        *st = Shown::default();
++        return (0, n);
+     }
++    let tried = minimize(d, open, false);
++    st.stayed = d.open();
++    st.hidden = tried.into_iter().filter(|h| !st.stayed.contains(h)).collect();
++    (st.hidden.len(), 0)
+ }
+ 
+-/// The primary-monitor toggle's own list, apart from `HIDDEN`: neither toggle restores what the other minimized.
+-static PRIMARY: Mutex<Shown> = Mutex::new(Shown { hidden: Vec::new(), stayed: Vec::new() });
+-
+-/// What the last primary-monitor press did.
++/// What the last press did.
+ #[derive(Default)]
+ struct Shown {
+     /// minimized by it, front first
+     hidden: Vec<isize>,
+-    /// open on the primary monitor right after it (windows that refuse to minimize)
++    /// still open right after it (including hung windows)
+     stayed: Vec<isize>,
+ }
+ 
+@@ -63,13 +93,43 @@ enum Place {
+     Other,
+ }
+ 
+-/// What the primary-monitor toggle needs from the windows, so the rule runs on fakes in tests.
++/// What the toggles need from the windows, so the rules run on fakes in tests.
+ trait Desk {
+     /// Open app windows on every monitor, front first.
+     fn open(&self) -> Vec<isize>;
+     fn place(&self, h: isize) -> Place;
++    fn exists(&self, h: isize) -> bool;
++    fn iconic(&self, h: isize) -> bool;
++    fn hung(&self, h: isize) -> bool;
+     fn minimize(&mut self, h: isize);
+     fn restore(&mut self, h: isize);
++    fn now(&self) -> Instant { Instant::now() }
++    fn wait(&mut self, time: Duration) { thread::sleep(time); }
++}
++
++/// Post the whole batch before counting the windows that stayed open.
++fn minimize(d: &mut impl Desk, open: Vec<isize>, primary: bool) -> Vec<isize> {
++    let mut tried = vec![];
++    for h in open {
++        if (!primary || d.place(h) == Place::Open) && !d.hung(h) {
++            d.minimize(h);
++            tried.push(h);
++        }
++    }
++    settle(d, &tried, true);
++    tried
++}
++
++/// One deadline for the batch, including restores: the next press must see the windows that came back.
++fn settle(d: &mut impl Desk, tried: &[isize], iconic: bool) {
++    let deadline = d.now() + Duration::from_millis(150);
++    while tried.iter().any(|&h| d.exists(h) && d.iconic(h) != iconic) {
++        let left = deadline.saturating_duration_since(d.now());
++        if left.is_zero() {
++            break;
++        }
++        d.wait(left.min(Duration::from_millis(10)));
++    }
+ }
+ 
+ /// `toggle` for the primary monitor's windows only. Windows on other monitors are never touched and never decide
+@@ -77,12 +137,12 @@ trait Desk {
+ /// or brought back, since it may have closed, been restored by hand, stopped being an app window or moved to another
+ /// monitor since it was listed. Only windows this toggle really minimized come back.
+ pub fn toggle_primary() {
+-    toggle_primary_report();
++    thread::spawn(toggle_primary_report);
+ }
+ 
+-/// `toggle_primary`, and what it did: (windows minimized, windows brought back).
++/// Like `toggle_report`, only on the primary monitor.
+ pub fn toggle_primary_report() -> (usize, usize) {
+-    primary_press(&mut PRIMARY.lock().unwrap(), &mut Live)
++    press(&PRIMARY, |st| primary_press(st, &mut Live), toggle_primary)
+ }
+ 
+ /// The rule of `toggle`, on the primary monitor: the list comes back when every window open there now is one that
+@@ -92,23 +152,18 @@ fn primary_press(st: &mut Shown, d: &mut impl Desk) -> (usize, usize) {
+     let open = open_on_primary(d);
+     if !st.hidden.is_empty() && open.iter().all(|h| st.stayed.contains(h)) {
+         // back in the order they lay in: the lowest first, so the one that was in front ends in front
+-        let mut back = 0;
++        let mut back = vec![];
+         for &h in st.hidden.iter().rev() {
+             if d.place(h) == Place::Iconic {
+                 d.restore(h);
+-                back += 1;
++                back.push(h);
+             }
+         }
++        settle(d, &back, false);
+         *st = Shown::default();
+-        return (0, back);
+-    }
+-    let mut tried = vec![];
+-    for h in open {
+-        if d.place(h) == Place::Open {
+-            d.minimize(h);
+-            tried.push(h);
+-        }
++        return (0, back.len());
+     }
++    let tried = minimize(d, open, true);
+     let stayed = open_on_primary(d);
+     st.hidden = tried.into_iter().filter(|&h| d.place(h) == Place::Iconic).collect();
+     st.stayed = stayed;
+@@ -138,12 +193,24 @@ impl Desk for Live {
+         }
+     }
+ 
++    fn exists(&self, h: isize) -> bool {
++        unsafe { IsWindow(h as HWND) != 0 }
++    }
++
++    fn iconic(&self, h: isize) -> bool {
++        unsafe { IsIconic(h as HWND) != 0 }
++    }
++
++    fn hung(&self, h: isize) -> bool {
++        unsafe { IsHungAppWindow(h as HWND) != 0 }
++    }
++
+     fn minimize(&mut self, h: isize) {
+-        unsafe { ShowWindow(h as HWND, SW_MINIMIZE) };
++        unsafe { ShowWindowAsync(h as HWND, SW_MINIMIZE) };
+     }
+ 
+     fn restore(&mut self, h: isize) {
+-        unsafe { ShowWindow(h as HWND, SW_RESTORE) };
++        unsafe { ShowWindowAsync(h as HWND, SW_RESTORE) };
+     }
+ }
+ 
+@@ -233,7 +300,7 @@ fn is_desktop_class(c: &str) -> bool {
+ 
+ #[cfg(test)]
+ mod tests {
+-    use super::{Desk, Place, Shown, primary_press};
++    use super::{Desk, Duration, Instant, Mutex, Place, Shown, Toggle, all_press, press, primary_press};
+ 
+     #[test]
+     fn desktop_classes() {
+@@ -270,7 +337,7 @@ mod tests {
+     }
+ 
+     /// A fake window: on the primary monitor (its restore spot when minimized), an app window the toggles may touch,
+-    /// minimized, closed, refuses to minimize.
++    /// minimized, closed, refuses to minimize, hung.
+     #[derive(Clone, Copy)]
+     struct W {
+         h: isize,
+@@ -279,6 +346,7 @@ mod tests {
+         iconic: bool,
+         closed: bool,
+         stubborn: bool,
++        hung: bool,
+     }
+ 
+     /// Fake windows in z-order, front first. `on_act` runs once, at the next minimize or restore: another window
+@@ -289,21 +357,27 @@ mod tests {
+         on_act: Option<fn(&mut Vec<W>)>,
+         focus: isize,
+         log: Vec<(char, isize)>,
++        clock: Option<Instant>,
++        elapsed: Duration,
++        delayed: Option<isize>,
++        state: Option<std::sync::Arc<Mutex<Toggle>>>,
+     }
+ 
+     fn w(h: isize, primary: bool) -> W {
+-        W { h, primary, app: true, iconic: false, closed: false, stubborn: false }
++        W { h, primary, app: true, iconic: false, closed: false, stubborn: false, hung: false }
+     }
+ 
+     impl Fake {
+         fn new(ws: Vec<W>) -> Self {
+-            Fake { ws, ..Default::default() }
++            Fake { ws, clock: Some(Instant::now()), ..Default::default() }
+         }
+         fn get(&mut self, h: isize) -> &mut W {
+             self.ws.iter_mut().find(|w| w.h == h).unwrap()
+         }
+-        fn iconic(&self, h: isize) -> bool {
+-            self.ws.iter().any(|w| w.h == h && w.iconic)
++        fn check_unlocked(&self) {
++            if let Some(state) = &self.state {
++                assert!(state.try_lock().is_ok(), "window call under the toggle lock");
++            }
+         }
+         fn take_log(&mut self) -> Vec<(char, isize)> {
+             std::mem::take(&mut self.log)
+@@ -312,31 +386,63 @@ mod tests {
+ 
+     impl Desk for Fake {
+         fn open(&self) -> Vec<isize> {
++            self.check_unlocked();
+             self.ws.iter().filter(|w| !w.closed && w.app && !w.iconic).map(|w| w.h).collect()
+         }
+         fn place(&self, h: isize) -> Place {
++            self.check_unlocked();
+             match self.ws.iter().find(|w| w.h == h) {
+                 Some(w) if !w.closed && w.app && w.primary => if w.iconic { Place::Iconic } else { Place::Open },
+                 _ => Place::Other,
+             }
+         }
++        fn exists(&self, h: isize) -> bool {
++            self.check_unlocked();
++            self.ws.iter().any(|w| w.h == h && !w.closed)
++        }
++        fn iconic(&self, h: isize) -> bool {
++            self.check_unlocked();
++            self.ws.iter().any(|w| w.h == h && w.iconic)
++        }
++        fn hung(&self, h: isize) -> bool {
++            self.check_unlocked();
++            self.ws.iter().any(|w| w.h == h && w.hung)
++        }
++        fn now(&self) -> Instant {
++            self.clock.unwrap() + self.elapsed
++        }
++        fn wait(&mut self, time: Duration) {
++            self.check_unlocked();
++            self.elapsed += time;
++            assert!(time > Duration::ZERO && self.elapsed <= Duration::from_secs(1));
++            if let Some(h) = self.delayed.take() {
++                let w = self.get(h);
++                w.iconic = !w.iconic;
++            }
++        }
+         fn minimize(&mut self, h: isize) {
++            self.check_unlocked();
+             self.log.push(('m', h));
+             if let Some(f) = self.on_act.take() {
+                 f(&mut self.ws);
+             }
+-            let w = self.get(h);
+-            w.iconic |= !w.stubborn;
++            if self.delayed != Some(h) {
++                let w = self.get(h);
++                w.iconic |= !w.stubborn && !w.hung;
++            }
+             if self.focus == h {
+                 self.focus = 0;
+             }
+         }
+         fn restore(&mut self, h: isize) {
++            self.check_unlocked();
+             self.log.push(('r', h));
+             if let Some(f) = self.on_act.take() {
+                 f(&mut self.ws);
+             }
+-            self.get(h).iconic = false;
++            if self.delayed != Some(h) {
++                self.get(h).iconic = false;
++            }
+             self.focus = h;
+         }
+     }
+@@ -533,6 +639,66 @@ mod tests {
+         assert!(!d.iconic(6));
+     }
+ 
++    #[test]
++    fn both_toggles_wait_once_for_the_batch_without_locking_the_list() {
++        let rules: [fn(&mut Shown, &mut Fake) -> (usize, usize); 2] = [all_press, primary_press];
++        for rule in rules {
++            let state = std::sync::Arc::new(Mutex::new(Toggle::EMPTY));
++            let mut d = Fake::new(vec![w(1, true), W { hung: true, ..w(2, true) }, w(3, true)]);
++            d.state = Some(state.clone());
++            d.delayed = Some(1);
++            assert_eq!(press(&state, |st| rule(st, &mut d), || unreachable!()), (2, 0));
++            assert_eq!(d.take_log(), [('m', 1), ('m', 3)]);
++            assert_eq!(d.elapsed, Duration::from_millis(10));
++            d.delayed = Some(3);
++            assert_eq!(press(&state, |st| rule(st, &mut d), || unreachable!()), (0, 2));
++            assert_eq!(d.take_log(), [('r', 3), ('r', 1)]);
++            assert_eq!(press(&state, |st| rule(st, &mut d), || unreachable!()), (2, 0));
++            assert_eq!(d.take_log(), [('m', 1), ('m', 3)]);
++        }
++    }
++
++    #[test]
++    fn an_overlapping_press_uses_the_list_after_it_is_stored() {
++        let state = Mutex::new(Toggle::EMPTY);
++        let mut replayed = false;
++        let first = press(&state, |st| {
++            assert!(state.try_lock().is_ok());
++            assert_eq!(press(&state, |_| unreachable!(), || unreachable!()), (0, 0));
++            st.hidden.push(1);
++            (1, 0)
++        }, || {
++            assert!(state.try_lock().is_ok());
++            let mut d = Fake::new(vec![W { iconic: true, ..w(1, true) }]);
++            assert_eq!(press(&state, |st| all_press(st, &mut d), || unreachable!()), (0, 1));
++            assert_eq!(d.take_log(), [('r', 1)]);
++            replayed = true;
++        });
++        assert_eq!(first, (1, 0));
++        assert!(replayed);
++    }
++
++    #[test]
++    fn windows_that_never_minimize_share_one_deadline() {
++        let mut st = Shown::default();
++        let mut d = Fake::new(vec![W { stubborn: true, ..w(1, false) }, W { stubborn: true, ..w(2, true) }]);
++        assert_eq!(all_press(&mut st, &mut d), (0, 0));
++        assert_eq!(d.elapsed, Duration::from_millis(150));
++        assert_eq!(st.stayed, [1, 2]);
++    }
++
++    #[test]
++    fn a_hung_window_is_skipped_and_does_not_block_the_restore() {
++        let mut st = Shown::default();
++        let mut d = Fake::new(vec![W { hung: true, ..w(1, true) }, w(2, true)]);
++        assert_eq!(primary_press(&mut st, &mut d), (1, 0));
++        assert_eq!(d.take_log(), [('m', 2)]);
++        assert_eq!(st.hidden, [2]);
++        assert_eq!(st.stayed, [1]);
++        assert_eq!(primary_press(&mut st, &mut d), (0, 1));
++        assert_eq!(d.take_log(), [('r', 2)]);
++    }
++
+     #[test]
+     fn a_window_that_refuses_to_minimize_does_not_block_the_restore() {
+         let mut st = Shown::default();
+diff --git a/plugins/topbar/src/apps.rs b/plugins/topbar/src/apps.rs
+index 432d24c..3608c75 100644
+--- a/plugins/topbar/src/apps.rs
++++ b/plugins/topbar/src/apps.rs
+@@ -634,13 +634,23 @@ fn cached_icon_with<V: Copy + PartialEq>(
+         }
+         existing
+     } else {
++        if m.len() >= 128 {
++            for (_, old) in m.drain() {
++                if !is_null(old) {
++                    destroy(old);
++                }
++            }
++        }
+         m.insert(key.to_string(), v);
+         v
+     }
+ }
+ 
+ unsafe fn cached_exe_icon(key: &str, load: impl FnOnce() -> HICON) -> HICON {
+-    EXE_ICONS.with(|c| cached_icon_with(c, key, load, |ic| ic.is_null(), |ic| { DestroyIcon(ic); }))
++    EXE_ICONS.with(|c| cached_icon_with(c, key, load, |ic| ic.is_null(), |ic| {
++        icon_contrast::evict(ic);
++        DestroyIcon(ic);
++    }))
+ }
+ 
+ /// Cached AUMID icon lookup in `EXE_ICONS` with bounded retries on null so transient shell/startup failures
+diff --git a/plugins/topbar/src/buttons.rs b/plugins/topbar/src/buttons.rs
+index d686255..02043c0 100644
+--- a/plugins/topbar/src/buttons.rs
++++ b/plugins/topbar/src/buttons.rs
+@@ -241,9 +241,12 @@ pub(super) unsafe fn win_meta(w: HWND) -> (String, HICON) {
+     };
+     let v = (aumid.clone(), win_icon(w, &aumid));
+     META.with_borrow_mut(|m| {
+-        if m.len() > 512 {
+-            m.clear(); // closed windows never leave on their own
+-            mac::forget_icons();
++        if m.len() >= 128 {
++            m.retain(|&h, _| IsWindow(h as HWND) != 0);
++            if m.len() >= 128 {
++                m.clear(); // closed windows never leave on their own
++                mac::forget_icons();
++            }
+         }
+         m.insert(w as usize, (pid, now, v.0.clone(), v.1));
+     });
+@@ -282,7 +285,9 @@ pub(super) fn refresh_status() {
+     let n = TICK.get();
+     TICK.set(n + 1);
+     rem::check(); // a reminder that fell due pops up
+-    devbat::start();
++    if !dock() {
++        devbat::start();
++    }
+     unsafe {
+         shelf::update(); // the notch's clock and apps
+         shelf::retop();
+@@ -311,13 +316,14 @@ pub(super) fn refresh_status() {
+         if announce_due(n, TAPPS.with_borrow(|t| t.len())) {
+             announce();
+         }
+-        if n.is_multiple_of(3) {
+-            read_wifi();
+-        }
++        if n.is_multiple_of(3) { read_wifi() } else { show_wifi() }
+         refresh_discord();
+     }
+     unsafe {
+-        if n.is_multiple_of(4) && tray::ensure_personal_players() {
++        if n.is_multiple_of(4) {
++            tray::poll_personal_players();
++        }
++        if tray::ensure_personal_players() {
+             menubar::refresh();
+             fly_refresh();
+             let bar = BAR.load(Relaxed) as HWND;
+@@ -330,7 +336,7 @@ pub(super) fn refresh_status() {
+             let n = t.len();
+             t.retain(|x| {
+                 let alive = if x.hwnd.is_null() {
+-                    tray::player_key(x.uid).is_some_and(|key| tray::player_path(key).is_some())
++                    tray::player_key(x.uid).is_some_and(tray::cached_player_alive)
+                 } else {
+                     IsWindow(x.hwnd) != 0
+                 };
+diff --git a/plugins/topbar/src/dock_scene.rs b/plugins/topbar/src/dock_scene.rs
+index 6c622c3..4580590 100644
+--- a/plugins/topbar/src/dock_scene.rs
++++ b/plugins/topbar/src/dock_scene.rs
+@@ -9,6 +9,14 @@ thread_local! {
+     static QUEUED: Cell<bool> = const {Cell::new(false)};
+     static LAST: Cell<u64> = const {Cell::new(0)};
+     static UNDER: Cell<[isize; 7]> = const {Cell::new([0; 7])};
++    static EARLY_UNDER: Cell<Option<[isize; 7]>> = const {Cell::new(None)};
++}
++
++fn should_run_settled(early: Option<[isize; 7]>, now: Option<[isize; 7]>) -> bool {
++    match (early, now) {
++        (Some(a), Some(b)) => a != b,
++        _ => true,
++    }
+ }
+ 
+ 
+@@ -53,8 +61,17 @@ pub(super) unsafe fn refresh(bar:HWND,timer:usize) {
+     KillTimer(bar,timer);
+     if timer==EARLY {QUEUED.set(false);}
+     if !dock_glass::enabled() || IsWindowVisible(bar)==0 || bar_off()!=0 || FULLSCREEN.load(Relaxed) {return}
++    let ids = under_windows(bar);
++    if timer == SETTLED {
++        let early = EARLY_UNDER.replace(None);
++        if !should_run_settled(early, ids) {
++            return;
++        }
++    } else {
++        EARLY_UNDER.set(ids);
++    }
+     LAST.set(now_ms());
+-    if let Some(ids)=under_windows(bar) {UNDER.set(ids);}
++    if let Some(ids) = ids { UNDER.set(ids); }
+     liquid::refresh(bar);
+     InvalidateRect(bar,null(),0);
+     liquid::note(if timer==EARLY {"dock-early"} else {"dock-settled"});
+@@ -110,3 +127,13 @@ fn display_scales_and_burst_delay() {
+     assert_eq!(early_delay(1510,1500),95);
+ }
+ 
++#[test]
++fn settled_refresh_skips_when_under_windows_unchanged() {
++    let a = [1, 2, 3, 4, 5, 6, 7];
++    let b = [1, 2, 9, 4, 5, 6, 7];
++    assert!(!should_run_settled(Some(a), Some(a)));
++    assert!(should_run_settled(Some(a), Some(b)));
++    assert!(should_run_settled(None, Some(a)));
++    assert!(should_run_settled(Some(a), None));
++}
++
+diff --git a/plugins/topbar/src/icon_contrast.rs b/plugins/topbar/src/icon_contrast.rs
+index d2a09ca..a1bd219 100644
+--- a/plugins/topbar/src/icon_contrast.rs
++++ b/plugins/topbar/src/icon_contrast.rs
+@@ -95,10 +95,11 @@ pub(super) unsafe fn draw(dc: HDC, x: i32, y: i32, icon: HICON, size: i32) {
+         }
+         return;
+     }
++    const CACHE_CAP: usize = 128;
+     let p = pal();
+     let alt = ICONS.with_borrow_mut(|cache| {
+         let key = (icon as usize, size, p.bg, p.text);
+-        if cache.len() >= 512 && !cache.contains_key(&key) { cache.clear(); }
++        if cache.len() >= CACHE_CAP && !cache.contains_key(&key) { cache.clear(); }
+         cache.entry(key).or_insert_with(|| variant(icon, size, p.bg, p.text)).0
+     });
+     DrawIconEx(dc, x, y, if alt.is_null() { icon } else { alt }, size, size, 0, null_mut(), DI_NORMAL);
+@@ -154,4 +155,20 @@ mod tests {
+         });
+         ICONS.with_borrow_mut(|c| c.clear());
+     }
++    #[test]
++    fn cache_cap_bounds_variant_count() {
++        ICONS.with_borrow_mut(|c| {
++            c.clear();
++            for i in 1..=128usize {
++                c.insert((i, 16, 0, 1), Variant(null_mut()));
++            }
++            assert_eq!(c.len(), 128);
++            if c.len() >= 128 && !c.contains_key(&(999, 16, 0, 1)) {
++                c.clear();
++            }
++            c.insert((999, 16, 0, 1), Variant(null_mut()));
++            assert_eq!(c.len(), 1);
++            c.clear();
++        });
++    }
+ }
+diff --git a/plugins/topbar/src/liquid.rs b/plugins/topbar/src/liquid.rs
+index 337b5f4..bacf77e 100644
+--- a/plugins/topbar/src/liquid.rs
++++ b/plugins/topbar/src/liquid.rs
+@@ -14,8 +14,8 @@
+ use std::cell::RefCell;
+ use std::collections::HashMap;
+ use std::ptr::null_mut;
+-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::Relaxed};
+-use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
++use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
++use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
+ use std::sync::{Mutex, OnceLock};
+ use std::time::Duration;
+ 
+@@ -54,9 +54,19 @@ static TX: OnceLock<Mutex<SyncSender<(Job, SyncSender<Vec<u8>>)>>> = OnceLock::n
+ static READY: AtomicBool = AtomicBool::new(false);
+ /// 0 = not tried, 1 = starting, 2 = running, 3 = no GPU (or it stopped answering).
+ static STATE: AtomicU8 = AtomicU8::new(0);
+-static FAILS: AtomicU8 = AtomicU8::new(0); // renders in a row the GPU did not answer
++static FAILS: AtomicU32 = AtomicU32::new(0); // ms waited in a row for renders the GPU did not answer
+ static PAUSED: AtomicU64 = AtomicU64::new(0); // plain surfaces until this moment, ms
+ 
++fn gpu_wait_ms(has_cached_frame: bool) -> u64 {
++    if has_cached_frame { 30 } else { 150 }
++}
++
++#[test]
++fn gpu_wait_budget_prefers_short_wait_when_cached_frame_exists() {
++    assert_eq!(gpu_wait_ms(true), 30);
++    assert_eq!(gpu_wait_ms(false), 150);
++}
++
+ /// Starts the GPU worker in the background (it takes seconds on a cold start). Safe to call often.
+ pub(crate) fn warm() {
+     if STATE.compare_exchange(0, 1, Relaxed, Relaxed).is_err() {
+@@ -64,7 +74,7 @@ pub(crate) fn warm() {
+     }
+     let (tx, rx) = sync_channel::<(Job, SyncSender<Vec<u8>>)>(4);
+     let _ = TX.set(Mutex::new(tx));
+-    std::thread::spawn(move || {
++    let started = crate::shared::spawn(move || {
+         struct Reset;
+         impl Drop for Reset {
+             fn drop(&mut self) {
+@@ -84,7 +94,11 @@ pub(crate) fn warm() {
+         STATE.store(2, Relaxed);
+         // the dock was painted plain so far: now it can be glass
+         unsafe { InvalidateRect(crate::BAR.load(Relaxed) as HWND, std::ptr::null(), 0) };
+-        while let Ok((job, reply)) = rx.recv() {
++        while let Ok((mut job, mut reply)) = rx.recv() {
++            // Only render the newest queued request; older burst frames are dropped so the GPU catches up immediately.
++            while let Ok(newer) = rx.try_recv() {
++                (job, reply) = newer;
++            }
+             hl.resize(job.w, job.h, job.ppp);
+             scene.next = Some((job.w, job.h, job.bg));
+             scene.shape = job.shape;
+@@ -96,6 +110,9 @@ pub(crate) fn warm() {
+             let _ = reply.send(hl.pixels());
+         }
+     });
++    if !started {
++        STATE.store(3, Relaxed);
++    }
+ }
+ 
+ pub(crate) fn ready() -> bool {
+@@ -218,6 +235,10 @@ struct Cache {
+     key: Key,
+     baked: Vec<u32>,
+     spans: Vec<(i32, i32)>,
++    /// True once `baked` holds a real GPU glass render (preserved across late-frame reuse).
++    had_gpu: bool,
++    /// A render the GPU has not answered yet, and what it is of.
++    asked: Option<(Key, Receiver<Vec<u8>>)>,
+     /// A surface that stays (the dock) goes over to new glass in a moment (see fade.rs). `last`: the frame painted
+     /// last, kept only for a surface `present` shows; `was`: the glass that frame was painted over, kept from when
+     /// the glass is made anew until the next frame; `fade`: the way under way.
+@@ -675,7 +696,12 @@ unsafe fn base_pad(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i32, pad:
+             let f = if mat == Mat::Panel && crate::SCALE.get() >= 2.0 { 2 } else { 1 };
+             let (lw, lh) = ((sw + f - 1) / f, (sh + f - 1) / f);
+             let mut glass = None;
+-            if use_gpu {
++            // Reuse an in-flight render for the same geometry/material so a slow GPU can finish it,
++            // then invalidate once it lands if the backdrop has since moved on.
++            let same = |a: &Key| Key { serial: a.serial, x: a.x, y: a.y, ..key } == *a;
++            let mut asked = e.asked.take().filter(|a| use_gpu && same(&a.0));
++            let mut made = key;
++            if use_gpu && asked.is_none() {
+                 // the backdrop of the scene, cut from the copy with edge clamping
+                 let (cw, ch) = (e.cap.right - e.cap.left, e.cap.bottom - e.cap.top);
+                 let (ox, oy) = (scene.left - e.cap.left, scene.top - e.cap.top);
+@@ -684,25 +710,48 @@ unsafe fn base_pad(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i32, pad:
+                 let (reply, got) = sync_channel(1);
+                 let shape = job_shape(capsule, w, h, pad, m, radius, f);
+                 let job = Job { w: lw as u32, h: lh as u32, ppp: crate::SCALE.get().max(0.5) * k, bg, shape, mat, tint: cfg.tint as f32 / 100.0, clarity: cfg.clarity as f32 / 100.0, light };
+-                let sent = match TX.get().and_then(|t| t.lock().ok()) {
++                asked = match TX.get().and_then(|t| t.lock().ok()) {
+                     Some(t) => match t.try_send((job, reply)) {
+-                        Ok(()) => true,
++                        Ok(()) => Some((key, got)),
+                         Err(TrySendError::Disconnected(_)) => {
+                             READY.store(false, Relaxed);
+                             STATE.store(3, Relaxed);
+-                            false
++                            None
+                         }
+-                        Err(TrySendError::Full(_)) => false,
++                        Err(TrySendError::Full(_)) => None,
+                     },
+-                    None => false,
++                    None => None,
+                 };
+-                glass = if sent { got.recv_timeout(Duration::from_millis(400)).ok().filter(|px| px.len() == (lw * lh * 4) as usize) } else { None };
++            }
++            if use_gpu {
++                // Never stall the UI thread for 400ms: wait at most 30ms when cached glass exists (150ms first show).
++                let old = e.shown && e.baked.len() == frame.len();
++                let wait = std::time::Instant::now();
++                if let Some((of, got)) = asked {
++                    made = of;
++                    match got.recv_timeout(Duration::from_millis(gpu_wait_ms(old))) {
++                        Ok(px) => glass = Some(px).filter(|px| px.len() == (lw * lh * 4) as usize),
++                        Err(RecvTimeoutError::Timeout) => e.asked = Some((of, got)),
++                        Err(RecvTimeoutError::Disconnected) => {}
++                    }
++                }
+                 // a busy GPU (4K, capture overlays) misses a few frames: pause and try again, never give up for good (#928)
+                 if glass.is_some() {
+                     FAILS.store(0, Relaxed);
+-                } else if FAILS.fetch_add(1, Relaxed) >= 2 {
+-                    FAILS.store(0, Relaxed);
+-                    PAUSED.store(unsafe { crate::now_ms() } + 30_000, Relaxed);
++                } else {
++                    // Counted in waited milliseconds: pause 30s only after ~1 second of cumulative GPU timeouts.
++                    let ms = wait.elapsed().as_millis() as u32 + 1;
++                    if FAILS.fetch_add(ms, Relaxed) + ms >= 1000 {
++                        FAILS.store(0, Relaxed);
++                        PAUSED.store(crate::now_ms() + 30_000, Relaxed);
++                    }
++                    if old {
++                        e.key = Key::default();
++                        trace("late", t0, w, h);
++                        InvalidateRect(hwnd, std::ptr::null(), 0); // poll the in-flight GPU result on next paint
++                        frame.copy_from_slice(&e.baked);
++                        return;
++                    }
+                 }
+             }
+             let mut baked = vec![0xFF00_0000 | flat(mat, light); frame.len()];
+@@ -729,13 +778,17 @@ unsafe fn base_pad(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i32, pad:
+             }
+             // The capsule applies its anti-aliased edge and shadow after painting the icons.
+             e.spans = if capsule { vec![(0, w); h as usize] } else { cut(&mut baked, w, h, radius) };
++            e.had_gpu = glass.is_some();
+             // on screen with glass of this size: the frame goes over to the new glass (see `fade_frame`)
+             let old = std::mem::replace(&mut e.baked, baked);
+             if e.shown && e.was.is_empty() && old.len() == e.last.len() && old.len() == frame.len() {
+                 e.was = old;
+             }
+             // a failed render is tried again on the next frame (until the GPU is given up on)
+-            e.key = if use_gpu && glass.is_none() { Key::default() } else { key };
++            e.key = if use_gpu && glass.is_none() { Key::default() } else { made };
++            if e.key != key && glass.is_some() {
++                InvalidateRect(hwnd, std::ptr::null(), 0);
++            }
+             trace(if glass.is_some() { "glass" } else { "plain" }, t0, w, h);
+         }
+         frame.copy_from_slice(&e.baked);
+@@ -751,7 +804,7 @@ pub(crate) unsafe fn capsule(hwnd: HWND, bits: *mut u32, w: i32, h: i32) -> bool
+     home(Some((crate::bar_x_w().0, crate::bar_top())));
+     base_pad(hwnd, bits, w, h, h / 2, crate::shadow_pad(), Mat::Capsule, true);
+     home(None);
+-    CACHE.with_borrow(|c| c.get(&(hwnd as isize)).is_some_and(|e| e.key.gpu && e.key.mat == Mat::Capsule as u8))
++    CACHE.with_borrow(|c| c.get(&(hwnd as isize)).is_some_and(|e| e.had_gpu && e.baked.len() == (w * h) as usize))
+ }
+ 
+ /// Renders the floating tray palette with the same liquid glass material as the Dock.
+@@ -760,7 +813,7 @@ pub(crate) unsafe fn palette(hwnd: HWND, bits: *mut u32, w: i32, h: i32, pad: i3
+     warm();
+     if !ready() { return false; }
+     base_pad(hwnd, bits, w, h, h / 2, pad, Mat::Capsule, false);
+-    CACHE.with_borrow(|c| c.get(&(hwnd as isize)).is_some_and(|e| e.key.gpu && e.key.mat == Mat::Capsule as u8))
++    CACHE.with_borrow(|c| c.get(&(hwnd as isize)).is_some_and(|e| e.had_gpu && e.baked.len() == (w * h) as usize))
+ }
+ 
+ /// The alpha of a frame painted over `base` put right (see `present`, which also shows it): for a window that shows
+diff --git a/plugins/topbar/src/paint.rs b/plugins/topbar/src/paint.rs
+index c7384ff..715aaf5 100644
+--- a/plugins/topbar/src/paint.rs
++++ b/plugins/topbar/src/paint.rs
+@@ -171,6 +171,15 @@ unsafe fn exe_icon_of(h: HWND) -> HICON {
+         if let Some(&ic) = cache.get(&key) {
+             return ic as HICON;
+         }
++        if cache.len() >= 128 {
++            for (_, old) in cache.drain() {
++                let h = old as HICON;
++                if !h.is_null() {
++                    icon_contrast::evict(h);
++                    DestroyIcon(h);
++                }
++            }
++        }
+         let mut sfi: SHFILEINFOW = std::mem::zeroed();
+         SHGetFileInfoW(buf.as_ptr(), 0, &mut sfi, size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_LARGEICON);
+         cache.insert(key, sfi.hIcon as usize);
+diff --git a/plugins/topbar/src/shared.rs b/plugins/topbar/src/shared.rs
+index 34a40ae..403069a 100644
+--- a/plugins/topbar/src/shared.rs
++++ b/plugins/topbar/src/shared.rs
+@@ -1,3 +1,37 @@
+ //! topbar: per-user look files live under %LOCALAPPDATA%\YoloDesktop\WinRust, so no system-wide ACL grant is needed.
+ 
++/// A worker nobody waits for. False when Windows refuses the thread (memory runs short): `thread::spawn` panics then,
++/// and a panic ends the bar.
++pub(crate) fn spawn(f: impl FnOnce() + Send + 'static) -> bool {
++    std::thread::Builder::new().spawn(f).is_ok()
++}
++
++/// The same for work that must not overlap: nothing starts while `busy` is set, and it is cleared when `f` ends.
++pub(crate) fn spawn_one(busy: &'static std::sync::atomic::AtomicBool, f: impl FnOnce() + Send + 'static) {
++    if busy.swap(true, std::sync::atomic::Ordering::Relaxed) {
++        return;
++    }
++    let started = spawn(move || {
++        f();
++        busy.store(false, std::sync::atomic::Ordering::Relaxed);
++    });
++    if !started {
++        busy.store(false, std::sync::atomic::Ordering::Relaxed);
++    }
++}
++
+ pub(crate) fn let_users_write() {}
++
++#[test]
++fn work_that_must_not_overlap_runs_again_after_it_ended() {
++    use std::sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc::channel};
++    static BUSY: AtomicBool = AtomicBool::new(false);
++    let (go, wait) = channel::<()>();
++    spawn_one(&BUSY, move || _ = wait.recv());
++    spawn_one(&BUSY, || panic!("overlapped"));
++    go.send(()).unwrap();
++    while BUSY.load(Relaxed) { std::thread::yield_now(); }
++    let (done, ran) = channel();
++    spawn_one(&BUSY, move || done.send(()).unwrap());
++    ran.recv().unwrap();
++}
+diff --git a/plugins/topbar/src/status.rs b/plugins/topbar/src/status.rs
+index 3a0104a..4a4e1a1 100644
+--- a/plugins/topbar/src/status.rs
++++ b/plugins/topbar/src/status.rs
+@@ -84,10 +84,9 @@ pub(crate) unsafe fn toggle_mute() {
+ }
+ 
+ static HAS_WLAN: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1); // -1 unread, 0 no Wi-Fi interface, 1 at least one
+-
+-thread_local! {
+-    static WLAN: Cell<usize> = const { Cell::new(0) }; // WLAN client handle, opened once (opening it talks to wlansvc every time)
+-}
++static WLAN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0); // WLAN client handle, opened once (opening it talks to wlansvc every time)
++static READING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++static READ: std::sync::Mutex<Option<(i32, bool, bool)>> = std::sync::Mutex::new(None); // the last answer: WIFI, INET, WIRED
+ 
+ pub(crate) fn wlan_present() -> Option<bool> {
+     match HAS_WLAN.load(Relaxed) {
+@@ -169,7 +168,7 @@ fn start_probe() {
+     if PROBE_STARTED.swap(true, Relaxed) {
+         return;
+     }
+-    std::thread::spawn(|| {
++    let started = crate::shared::spawn(|| {
+         let mut wait = 2u64; // seconds until the next probe; grows while the hint stays dark
+         loop {
+             std::thread::sleep(std::time::Duration::from_secs(wait));
+@@ -186,10 +185,38 @@ fn start_probe() {
+             };
+         }
+     });
++    if !started {
++        PROBE_STARTED.store(false, Relaxed);
++    }
++}
++
++/// Asks Windows about the network again, on a worker: the WLAN service takes 6 to 26 ms, a dropped frame on the bar's
++/// own thread. `show_wifi` takes the answer. Only the first reading is waited for so the bar never starts offline.
++pub(crate) fn read_wifi() {
++    fn read() {
++        let net = unsafe { ask_network() };
++        *READ.lock().unwrap_or_else(|e| e.into_inner()) = Some(net);
++    }
++    let first = READ.lock().unwrap_or_else(|e| e.into_inner()).is_none();
++    if first {
++        read();
++    } else {
++        crate::shared::spawn_one(&READING, read);
++    }
++    show_wifi();
++}
++
++/// Gives the last answer to the icon and the panels.
++pub(crate) fn show_wifi() {
++    if let Some((wifi, inet, wired)) = *READ.lock().unwrap_or_else(|e| e.into_inner()) {
++        WIFI.set(wifi);
++        INET.set(inet);
++        WIRED.set(wired);
++    }
+ }
+ 
+-pub(crate) unsafe fn read_wifi() {
+-    let mut h: HANDLE = WLAN.get() as HANDLE;
++unsafe fn ask_network() -> (i32, bool, bool) {
++    let mut h: HANDLE = WLAN.load(Relaxed) as HANDLE;
+     let mut q = -1;
+     if h.is_null() {
+         let mut ver = 0u32;
+@@ -197,13 +224,13 @@ pub(crate) unsafe fn read_wifi() {
+             h = null_mut();
+             HAS_WLAN.store(0, Relaxed);
+         }
+-        WLAN.set(h as usize);
++        WLAN.store(h as usize, Relaxed);
+     }
+     if !h.is_null() {
+         let mut list: *mut WLAN_INTERFACE_INFO_LIST = null_mut();
+         if WlanEnumInterfaces(h, null(), &mut list) != 0 {
+             WlanCloseHandle(h, null()); // stale handle (service restarted): reopen next time
+-            WLAN.set(0);
++            WLAN.store(0, Relaxed);
+         } else {
+             let l = &*list;
+             HAS_WLAN.store(if l.dwNumberOfItems > 0 { 1 } else { 0 }, Relaxed);
+@@ -224,7 +251,6 @@ pub(crate) unsafe fn read_wifi() {
+             WlanFreeMemory(list as *const _);
+         }
+     }
+-    WIFI.set(q);
+     // Windows' own verdict (the same one its tray icon shows): a connection without internet is not "online"
+     use windows_sys::Win32::{Foundation::FARPROC, Networking::WinSock::{NL_NETWORK_CONNECTIVITY_HINT, NetworkConnectivityLevelHintConstrainedInternetAccess, NetworkConnectivityLevelHintInternetAccess}};
+     type Hint = unsafe extern "system" fn(*mut NL_NETWORK_CONNECTIVITY_HINT) -> u32;
+@@ -241,8 +267,7 @@ pub(crate) unsafe fn read_wifi() {
+     // so a verdict that is wrong or late does not hang on the icon (see the probe above)
+     PROBE_WANTED.store(!hint_online, Relaxed);
+     start_probe();
+-    INET.set(hint_online || probe_online());
+-    WIRED.set(wired_in_use());
++    (q, hint_online || probe_online(), wired_in_use())
+ }
+ 
+ /// What the network icon shows: the connection in use (see `link`).
+diff --git a/plugins/topbar/src/tray.rs b/plugins/topbar/src/tray.rs
+index bbb470d..f07a4e1 100644
+--- a/plugins/topbar/src/tray.rs
++++ b/plugins/topbar/src/tray.rs
+@@ -280,29 +280,56 @@ unsafe fn dedup_personal_player(t: &mut Vec<TIcon>, key: &str) -> bool {
+     t.len() != before
+ }
+ 
+-/// Returns the executable path of a supported player when it is running.
+-pub(crate) unsafe fn player_path(key: &str) -> Option<String> {
++#[derive(Default, Clone)]
++struct PlayerScan {
++    cloudmusic: Option<String>,
++    sodamusic: Option<String>,
++    ready: bool,
++}
++
++static PLAYER_SCAN: std::sync::Mutex<PlayerScan> = std::sync::Mutex::new(PlayerScan {
++    cloudmusic: None,
++    sodamusic: None,
++    ready: false,
++});
++static PLAYER_SCANNING: AtomicBool = AtomicBool::new(false);
++
++fn match_personal_player_key(name: &str) -> Option<&'static str> {
++    if name.eq_ignore_ascii_case("cloudmusic.exe") {
++        Some("cloudmusic.exe")
++    } else if name.eq_ignore_ascii_case("sodamusic.exe") {
++        Some("sodamusic.exe")
++    } else {
++        None
++    }
++}
++
++/// Scans both supported personal music players in a single process snapshot off the UI thread.
++unsafe fn scan_personal_players() -> PlayerScan {
++    let mut out = PlayerScan { cloudmusic: None, sodamusic: None, ready: true };
+     let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+     if snap == INVALID_HANDLE_VALUE {
+-        return None;
++        return out;
+     }
+     let mut e: PROCESSENTRY32W = zeroed();
+     e.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+-    let mut found = None;
+     if Process32FirstW(snap, &mut e) != 0 {
+         loop {
+             let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+             let name = String::from_utf16_lossy(&e.szExeFile[..n]);
+-            if name.eq_ignore_ascii_case(key) {
+-                let p = OpenProcess(0x1000, 0, e.th32ProcessID);
+-                if !p.is_null() {
+-                    let (mut b, mut len) = ([0u16; 520], 520u32);
+-                    if QueryFullProcessImageNameW(p, 0, b.as_mut_ptr(), &mut len) != 0 {
+-                        found = Some(String::from_utf16_lossy(&b[..len as usize]));
++            if let Some(key) = match_personal_player_key(&name) {
++                let slot = if key == "cloudmusic.exe" { &mut out.cloudmusic } else { &mut out.sodamusic };
++                if slot.is_none() {
++                    let p = OpenProcess(0x1000, 0, e.th32ProcessID);
++                    if !p.is_null() {
++                        let (mut b, mut len) = ([0u16; 520], 520u32);
++                        if QueryFullProcessImageNameW(p, 0, b.as_mut_ptr(), &mut len) != 0 {
++                            *slot = Some(String::from_utf16_lossy(&b[..len as usize]));
++                        }
++                        CloseHandle(p);
+                     }
+-                    CloseHandle(p);
+                 }
+-                if found.is_some() {
++                if out.cloudmusic.is_some() && out.sodamusic.is_some() {
+                     break;
+                 }
+             }
+@@ -312,7 +339,37 @@ pub(crate) unsafe fn player_path(key: &str) -> Option<String> {
+         }
+     }
+     CloseHandle(snap);
+-    found
++    out
++}
++
++/// Starts a single-flight background scan of supported players so the UI thread never calls CreateToolhelp32Snapshot.
++pub(crate) fn poll_personal_players() {
++    crate::shared::spawn_one(&PLAYER_SCANNING, || {
++        let scan = unsafe { scan_personal_players() };
++        *PLAYER_SCAN.lock().unwrap_or_else(|e| e.into_inner()) = scan;
++    });
++}
++
++fn cached_player_path(key: &str) -> Option<String> {
++    let guard = PLAYER_SCAN.lock().unwrap_or_else(|e| e.into_inner());
++    match key {
++        "cloudmusic.exe" => guard.cloudmusic.clone(),
++        "sodamusic.exe" => guard.sodamusic.clone(),
++        _ => None,
++    }
++}
++
++/// Non-blocking liveness check for process-backed fallback entries on the 1 s status tick.
++pub(crate) fn cached_player_alive(key: &str) -> bool {
++    let guard = PLAYER_SCAN.lock().unwrap_or_else(|e| e.into_inner());
++    if !guard.ready {
++        return true;
++    }
++    match key {
++        "cloudmusic.exe" => guard.cloudmusic.is_some(),
++        "sodamusic.exe" => guard.sodamusic.is_some(),
++        _ => false,
++    }
+ }
+ 
+ unsafe fn player_icon(path: &str) -> HICON {
+@@ -325,12 +382,15 @@ unsafe fn player_icon(path: &str) -> HICON {
+     }
+ }
+ 
+-/// Adds process-backed entries for supported players that do not expose a visible native tray icon.
++/// Reconciles process-backed entries for supported players against the background scan cache.
+ /// Returns true when the bar needs a repaint.
+ pub(crate) unsafe fn ensure_personal_players() -> bool {
++    let scan = PLAYER_SCAN.lock().unwrap_or_else(|e| e.into_inner()).clone();
++    if !scan.ready {
++        return false;
++    }
+     let mut changed = false;
+-    for key in ["cloudmusic.exe", "sodamusic.exe"] {
+-        let running = player_path(key);
++    for (key, running) in [("cloudmusic.exe", scan.cloudmusic.as_deref()), ("sodamusic.exe", scan.sodamusic.as_deref())] {
+         TAPPS.with_borrow_mut(|t| {
+             if dedup_personal_player(t, key) {
+                 changed = true;
+@@ -338,7 +398,7 @@ pub(crate) unsafe fn ensure_personal_players() -> bool {
+             if t.iter().any(|x| x.key.eq_ignore_ascii_case(key) && !x.hidden) {
+                 return;
+             }
+-            let Some(path) = running.as_deref() else { return };
++            let Some(path) = running else { return };
+             let Some(uid) = player_uid(key) else { return };
+             let icon = player_icon(path);
+             if icon.is_null() {
+@@ -364,7 +424,7 @@ pub(crate) unsafe fn ensure_personal_players() -> bool {
+ 
+ unsafe fn activate_personal_player(uid: u32) {
+     let Some(key) = player_key(uid) else { return };
+-    let Some(path) = player_path(key) else { return };
++    let Some(path) = cached_player_path(key) else { return };
+     let _ = Command::new(path).creation_flags(NO_WINDOW).spawn();
+ }
+ 
+@@ -454,7 +514,11 @@ pub(crate) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
+         }
+         match (op, pos) {
+             (2, Some(i)) => {
+-                DestroyIcon(t.remove(i).icon);
++                let old = t.remove(i).icon;
++                if !old.is_null() {
++                    icon_contrast::evict(old);
++                    DestroyIcon(old);
++                }
+                 changed = true;
+                 true
+             }
+@@ -503,12 +567,16 @@ pub(crate) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
+                     let ic = if raw.is_null() { null_mut() } else { personal_icon(&x.key, raw) };
+                     match tray_icon::icon_frame(!x.icon.is_null(), raw.is_null(), !ic.is_null()) {
+                         tray_icon::IconFrame::Clear => {
+-                            DestroyIcon(x.icon);
++                            if !x.icon.is_null() {
++                                icon_contrast::evict(x.icon);
++                                DestroyIcon(x.icon);
++                            }
+                             x.icon = null_mut();
+                             changed = true;
+                         }
+                         tray_icon::IconFrame::Show => {
+                             if !x.icon.is_null() {
++                                icon_contrast::evict(x.icon);
+                                 DestroyIcon(x.icon);
+                             }
+                             x.icon = ic;
+@@ -1111,6 +1179,14 @@ mod tests {
+         assert_eq!(overflow, vec![2]);
+     }
+ 
++    #[test]
++    fn single_snapshot_player_match_detects_both_players_case_insensitively() {
++        assert_eq!(match_personal_player_key("cloudmusic.exe"), Some("cloudmusic.exe"));
++        assert_eq!(match_personal_player_key("CloudMusic.EXE"), Some("cloudmusic.exe"));
++        assert_eq!(match_personal_player_key("SodaMusic.exe"), Some("sodamusic.exe"));
++        assert_eq!(match_personal_player_key("chrome.exe"), None);
++    }
++
+     #[test]
+     fn personal_player_dedup_respects_hidden_native_icons() {
+         let make = |hwnd: usize, uid: u32, hidden: bool, key: &str| TIcon {
