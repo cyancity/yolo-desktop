@@ -1,0 +1,137 @@
+diff --git a/plugins/topbar/src/apps/exe.rs b/plugins/topbar/src/apps/exe.rs
+index 31869f183a3e5958c7c6c2d865ab1836516dde4d..506818eb0cd0d42e2344bee3d9c852a9e10665f7 100644
+--- a/plugins/topbar/src/apps/exe.rs
++++ b/plugins/topbar/src/apps/exe.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use super::winfilter::{hidden_app_score, is_tray_main_window, is_vcl_proxy_window, too_small, visible_listable, WinFacts};
++use super::winfilter::{hidden_app_score_exe, is_tray_main_window, is_vcl_proxy_window, too_small, visible_listable_exe, WinFacts};
+ 
+ pub(crate) unsafe fn exe_of(h: HWND) -> String {
+     let mut pid = 0u32;
+@@ -85,7 +85,7 @@ pub(crate) unsafe extern "system" fn collect(h: HWND, lp: LPARAM) -> i32 {
+         height: 0,
+         hung: false,
+     };
+-    if !visible_listable(&facts) {
++    if !visible_listable_exe(&facts, &exe_of(h)) {
+         return 1;
+     }
+     let mut r: RECT = std::mem::zeroed();
+@@ -149,7 +149,7 @@ pub(crate) unsafe fn hidden_window_of(exe: &str) -> Option<(HWND, bool)> {
+             height,
+             hung: IsHungAppWindow(h) != 0,
+         };
+-        let Some(score) = hidden_app_score(&facts) else { return 1; };
++        let Some(score) = hidden_app_score_exe(&facts, &f.exe) else { return 1; };
+         let tray_main = is_tray_main_window(&facts);
+         if f.best.is_none_or(|(best, _, _)| score > best) {
+             f.best = Some((score, h, tray_main));
+diff --git a/plugins/topbar/src/apps/winfilter.rs b/plugins/topbar/src/apps/winfilter.rs
+index b9200f544a3954aa16db72e3a41bfc47cd00cb43..e489239b2e9c8f0ad56c295b18a8c2266b1c4c4d 100644
+--- a/plugins/topbar/src/apps/winfilter.rs
++++ b/plugins/topbar/src/apps/winfilter.rs
+@@ -60,6 +60,13 @@ pub(crate) fn is_helper_window(class: &str, title: &str) -> bool {
+             | "Dwm"
+             | "Shell_TrayWnd"
+             | "Shell_SecondaryTrayWnd"
++            | "MiracastConnectionWindow"
++            | "MS_WebcheckMonitor"
++            | "TabletPenServiceHelperClass"
++            | "SystemTray_Main"
++            | "Windows.UI.Core.CoreWindow"
++            | "Windows.UI.Composition.DesktopWindowContentBridge"
++            | "XamlExplorerHostIslandWindow"
+     ) || class.contains("TrayIconMessageWindow")
+         || class.contains("QEventDispatcherWin32")
+         || class.contains("QWindowTool")
+@@ -67,6 +74,22 @@ pub(crate) fn is_helper_window(class: &str, title: &str) -> bool {
+         || matches!(title, "QTrayIconMessageWindow" | "Default IME" | "MSCTFIME UI" | "DWM Notification Window")
+ }
+ 
++/// Only real File Explorer user windows may represent `explorer.exe` on the bar: the shell host keeps internal
++/// helper windows (MiracastConnectionWindow, MS_WebcheckMonitor, TabletPenServiceHelperClass, SystemTray_Main) that
++/// must never become taskbar buttons.
++pub(crate) fn explorer_window_allowed(class: &str) -> bool {
++    class.eq_ignore_ascii_case("CabinetWClass")
++        || class.eq_ignore_ascii_case("ExploreWClass")
++        || class == "#32770"
++        || class.eq_ignore_ascii_case("OperationStatusWindow")
++}
++
++/// A visible top-level window belongs on the bar (and in Alt+Tab / Win+D). `exe`: the owning process image, "" if
++/// unknown; Explorer is restricted to `explorer_window_allowed` classes.
++pub(crate) fn visible_listable_exe(f: &WinFacts<'_>, exe: &str) -> bool {
++    visible_listable(f) && (!winrust_common::files::windows_explorer(exe) || explorer_window_allowed(f.class))
++}
++
+ /// A visible top-level window belongs on the bar (and in Alt+Tab / Win+D).
+ pub(crate) fn visible_listable(f: &WinFacts<'_>) -> bool {
+     if f.cloaked || f.skipped || is_helper_window(f.class, f.title) {
+@@ -104,8 +127,17 @@ pub(crate) fn is_tray_main_window(f: &WinFacts<'_>) -> bool {
+ }
+ 
+ /// A hidden window that can stand for the app's own main window, scored so the largest real app frame wins.
+-/// None for message sinks, helper classes, tiny or hung windows; a tool/noactivate overlay is accepted only
+-/// when it is clearly a tray app's main window (#1948, see `is_tray_main_window`).
++/// None for message sinks, helper classes, tool/noactivate overlays, tiny or hung windows. Explorer never hides a
++/// folder window to the tray, so its internal helpers must never be force-shown in place of a pin either.
++pub(crate) fn hidden_app_score_exe(f: &WinFacts<'_>, exe: &str) -> Option<u64> {
++    if winrust_common::files::windows_explorer(exe) {
++        return None;
++    }
++    hidden_app_score(f)
++}
++
++/// A hidden window that can stand for the app's own main window, scored so the largest real app frame wins.
++/// None for message sinks, helper classes, tool/noactivate overlays, tiny or hung windows.
+ pub(crate) fn hidden_app_score(f: &WinFacts<'_>) -> Option<u64> {
+     if f.cloaked || f.skipped || f.hung || is_helper_window(f.class, f.title) {
+         return None;
+@@ -382,3 +414,46 @@ mod tests {
+         assert!(!is_tray_main_window(&hidden("SomeTool", "Tool", WS_EX_TOOLWINDOW, WS_CAPTION, 500, 400)));
+     }
+ }
++
++#[cfg(test)]
++mod explorer_filter_tests {
++    use super::*;
++
++    #[test]
++    fn explorer_window_filter_allows_only_real_file_explorer_classes() {
++        for allowed in ["CabinetWClass", "cabinetwclass", "ExploreWClass", "#32770", "OperationStatusWindow"] {
++            assert!(explorer_window_allowed(allowed), "should allow {allowed}");
++        }
++        for blocked in [
++            "MiracastConnectionWindow",
++            "MS_WebcheckMonitor",
++            "TabletPenServiceHelperClass",
++            "Progman",
++            "WorkerW",
++            "Shell_TrayWnd",
++            "Shell_SecondaryTrayWnd",
++            "SystemTray_Main",
++            "",
++        ] {
++            assert!(!explorer_window_allowed(blocked), "should block {blocked}");
++        }
++    }
++
++    #[test]
++    fn explorer_and_shell_helper_windows_never_become_app_buttons() {
++        let visible = WinFacts { class: "MiracastConnectionWindow", title: "Miracast", has_title: true, ex: 0x100, style: 0x16CF0000, ..Default::default() };
++        assert!(!visible_listable_exe(&visible, r"c:\windows\explorer.exe"));
++        let cabinet = WinFacts { class: "CabinetWClass", ..visible };
++        assert!(visible_listable_exe(&cabinet, r"c:\windows\explorer.exe"));
++        let helper = WinFacts { class: "MiracastConnectionWindow", title: "MiracastConnectionWindow", has_title: true, ex: 0x100, style: 0x16CF0000, width: 800, height: 600, ..Default::default() };
++        assert_eq!(hidden_app_score_exe(&helper, r"c:\windows\explorer.exe"), None);
++        assert!(hidden_app_score_exe(&hidden_app_facts("CabinetWClass"), r"c:\windows\explorer.exe").is_none());
++        let app = WinFacts { class: "Chrome_WidgetWin_1", title: "App", has_title: true, ex: 0x200100, style: 0x16CF0000, width: 800, height: 600, ..Default::default() };
++        assert!(hidden_app_score_exe(&app, r"c:\apps\app.exe").is_some());
++        assert!(visible_listable_exe(&app, r"c:\apps\app.exe"));
++    }
++
++    fn hidden_app_facts(class: &'static str) -> WinFacts<'static> {
++        WinFacts { class, title: "Window", has_title: true, ex: 0x100, style: 0x16CF0000, width: 800, height: 600, ..Default::default() }
++    }
++}

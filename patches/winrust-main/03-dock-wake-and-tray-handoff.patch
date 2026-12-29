@@ -1,0 +1,749 @@
+diff --git a/plugins/topbar/src/dock_wake.rs b/plugins/topbar/src/dock_wake.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..757e269a651d689701fd01b0c040cf592793ed76
+--- /dev/null
++++ b/plugins/topbar/src/dock_wake.rs
+@@ -0,0 +1,496 @@
++//! Follow the display of an explicit Dock selection only. Alt+Tab, tray
++//! menus, hover and background activations keep their native behaviour.
++use super::*;
++
++pub(super) const TIMER: usize = 0x59d1;
++const WATCH_MS: u64 = 1400;
++const OFFSCREEN_GRACE_MS: u64 = 950;
++/// A parked window that came to the front through Stage Manager may be re-parked by a spurious
++/// foreground bounce (Chromium/Electron windows re-asserting activation once moved off-screen). Keep
++/// watching a bit longer and put the window back in front, at most `REACQUIRE_TRIES` times.
++const REACQUIRE_WINDOW_MS: u64 = 2600;
++const REACQUIRE_TRIES: u8 = 2;
++const TRAY_FOLLOW_MS: u64 = 1200;
++const DWM_CLOAKED_APP: u32 = 1;
++const CLOAK_NUDGE_TRIES: u8 = 3;
++
++#[derive(Clone, Copy)]
++enum Target { Window(HWND, u32), Launch(usize), Tray(u32) }
++
++#[derive(Clone, Copy)]
++struct Request { target: Target, display: HMONITOR, prior: HWND, until: u64, tries: u8, seen: bool, reacquired: u8, nudges: u8 }
++
++thread_local! {
++    static PENDING: Cell<Option<Request>> = const { Cell::new(None) };
++}
++
++pub(super) unsafe fn clicked_display() -> HMONITOR {
++    let mut p = POINT { x: 0, y: 0 };
++    if GetCursorPos(&mut p) != 0 { MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST) }
++    else { MonitorFromWindow(BAR.load(Relaxed) as HWND, MONITOR_DEFAULTTOPRIMARY) }
++}
++
++fn should_minimize(active: bool, iconic: bool, here: bool) -> bool {
++    active && !iconic && here
++}
++
++fn valid_normal_rect(r: RECT) -> bool {
++    r.right > r.left && r.bottom > r.top && r.left > -20_000 && r.top > -20_000
++}
++
++fn pick_target_display(live: HMONITOR, normal: HMONITOR, clicked: HMONITOR) -> HMONITOR {
++    if !live.is_null() {
++        live
++    } else if !normal.is_null() {
++        normal
++    } else {
++        clicked
++    }
++}
++
++unsafe fn normal_monitor(w: HWND) -> HMONITOR {
++    let mut wp: WINDOWPLACEMENT = zeroed();
++    wp.length = size_of::<WINDOWPLACEMENT>() as u32;
++    if GetWindowPlacement(w, &mut wp) == 0 || !valid_normal_rect(wp.rcNormalPosition) {
++        return null_mut();
++    }
++    MonitorFromRect(&wp.rcNormalPosition, MONITOR_DEFAULTTONULL)
++}
++
++fn parse_parked_handles(json: &str) -> Vec<usize> {
++    let mut out = Vec::new();
++    let bytes = json.as_bytes();
++    let needle = br#""Handle""#;
++    let mut i = 0;
++    while i + needle.len() <= bytes.len() {
++        if &bytes[i..i + needle.len()] == needle {
++            let mut j = i + needle.len();
++            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
++                j += 1;
++            }
++            if j < bytes.len() && bytes[j] == b':' {
++                j += 1;
++                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
++                    j += 1;
++                }
++                let start = j;
++                while j < bytes.len() && bytes[j].is_ascii_digit() {
++                    j += 1;
++                }
++                if j > start {
++                    if let Ok(h) = json[start..j].parse::<usize>() {
++                        if h != 0 {
++                            out.push(h);
++                        }
++                    }
++                }
++                i = j;
++                continue;
++            }
++        }
++        i += 1;
++    }
++    out
++}
++
++fn stage_parked_path() -> Option<PathBuf> {
++    std::env::var_os("LOCALAPPDATA").map(|a| PathBuf::from(a).join("YoloDesktop").join("Stage").join("parked-windows.json"))
++}
++
++fn is_stage_parked(w: HWND) -> bool {
++    let Some(path) = stage_parked_path() else { return false };
++    let Ok(text) = std::fs::read_to_string(path) else { return false };
++    parse_parked_handles(&text).contains(&(w as usize))
++}
++
++fn should_relocate(live_matches_display: bool, offscreen: bool, parked_in_stage: bool, remaining_ms: u64, expired: bool) -> bool {
++    if live_matches_display {
++        return false;
++    }
++    if parked_in_stage {
++        return expired && offscreen;
++    }
++    if expired {
++        return offscreen;
++    }
++    if offscreen && remaining_ms > WATCH_MS - OFFSCREEN_GRACE_MS {
++        return false;
++    }
++    true
++}
++
++pub(super) unsafe fn click(w: HWND) {
++    let display = clicked_display();
++    if should_minimize(GetForegroundWindow() == w, IsIconic(w) != 0, MonitorFromWindow(w, MONITOR_DEFAULTTONULL) == display) {
++        cancel();
++        note_minimize(w);
++        ShowWindowAsync(w, SW_MINIMIZE);
++    } else { select(w, display); }
++}
++
++unsafe fn pid(w: HWND) -> u32 {
++    let mut id = 0;
++    GetWindowThreadProcessId(w, &mut id);
++    id
++}
++
++pub(super) unsafe fn cancel() {
++    if PENDING.take().is_some() { KillTimer(BAR.load(Relaxed) as HWND, TIMER); }
++}
++
++unsafe fn watch(target: Target, display: HMONITOR, prior: HWND, ms: u64) {
++    PENDING.set(Some(Request { target, display, prior, until: GetTickCount64() + ms, tries: 0, seen: false, reacquired: 0, nudges: 0 }));
++    SetTimer(BAR.load(Relaxed) as HWND, TIMER, 105, None);
++}
++
++/// True when a window is already shown (`IsWindowVisible`) and not minimized, yet still cloaked
++/// solely by the app itself (`DWM_CLOAKED_APP = 1`, e.g. Qt 6 / `lib_ui` waiting for `WM_PAINT`/expose
++/// to clear `DWMWA_CLOAK`), never by the shell (`DWM_CLOAKED_SHELL = 2`, another virtual desktop / UWP).
++pub(super) fn is_app_cloaked_visible(visible: bool, iconic: bool, cloak: u32) -> bool {
++    visible && !iconic && cloak == DWM_CLOAKED_APP
++}
++
++pub(super) unsafe fn window_cloak(w: HWND) -> u32 {
++    if w.is_null() {
++        return 0;
++    }
++    let mut cloaked = 0u32;
++    DwmGetWindowAttribute(w, 14, (&mut cloaked as *mut u32).cast(), 4);
++    cloaked
++}
++
++pub(super) unsafe fn is_window_app_cloaked(w: HWND) -> bool {
++    !w.is_null() && is_app_cloaked_visible(IsWindowVisible(w) != 0, IsIconic(w) != 0, window_cloak(w))
++}
++
++/// Non-blocking repaint nudge (`WM_PAINT` + `WM_NCPAINT`) for an app-cloaked visible window so
++/// frameworks like Qt 6 / `lib_ui` receive `QEvent::Expose` and clear their own `DWMWA_CLOAK`.
++pub(super) unsafe fn nudge_app_cloaked(w: HWND) {
++    use windows_sys::Win32::Graphics::Gdi::{RDW_ALLCHILDREN, RDW_FRAME, RDW_INVALIDATE, RedrawWindow};
++    if !w.is_null() {
++        RedrawWindow(w, null(), null_mut(), RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
++    }
++}
++
++/// After a tray icon click, watch for a window of that process that appeared without taking the foreground
++/// (Electron/Chromium/Qt trays often show the window while another app keeps the front): bring it forward.
++pub(super) unsafe fn tray_follow(pid: u32) {
++    if pid == 0 || pid == std::process::id() { return; }
++    let prior = GetForegroundWindow();
++    let mut fpid = 0u32;
++    if !prior.is_null() { GetWindowThreadProcessId(prior, &mut fpid); }
++    // Already the foreground process and visibly on screen: the user clicked the tray icon to toggle/hide it.
++    if fpid == pid && !is_stage_parked(prior) && window_cloak(prior) == 0 && !MonitorFromWindow(prior, MONITOR_DEFAULTTONULL).is_null() {
++        return;
++    }
++    watch(Target::Tray(pid), clicked_display(), prior, TRAY_FOLLOW_MS);
++}
++
++unsafe fn user_input_active() -> bool {
++    GetAsyncKeyState(VK_LBUTTON as i32) < 0
++        || GetAsyncKeyState(VK_RBUTTON as i32) < 0
++        || GetAsyncKeyState(VK_MENU as i32) < 0
++        || GetAsyncKeyState(VK_TAB as i32) < 0
++}
++
++/// True when focus moved to a third unrelated app window after our target had already reached the foreground:
++/// the user switched intentionally and we must cancel instead of fighting them.
++fn user_switched_elsewhere(seen: bool, fg_is_null: bool, fg_matches_prior: bool, fg_is_bar: bool) -> bool {
++    seen && !fg_is_null && !fg_matches_prior && !fg_is_bar
++}
++
++/// Whether a selected window that is not in the foreground should be put back in front:
++/// only while the watch still has time, the window is still shown, the user is not pressing mouse/Alt+Tab,
++/// we have a reason to re-assert (it already reached the foreground once, is still Stage-parked, or the
++/// prior persistent foreground window never let go), and the re-acquire budget is not spent.
++fn should_reacquire(expired: bool, iconic: bool, visible: bool, user_input: bool, eligible: bool, reacquired: u8) -> bool {
++    !expired && !iconic && visible && !user_input && eligible && reacquired < REACQUIRE_TRIES
++}
++
++fn main_window_candidate(class: &str, title_len: usize, ex_style: u32, iconic: bool, visible: bool, cloak: u32, owner_is_null: bool) -> bool {
++    let cloak_ok = cloak == 0 || is_app_cloaked_visible(visible, iconic, cloak);
++    visible && !iconic && cloak_ok && title_len > 0 && owner_is_null
++        && ex_style & WS_EX_TOOLWINDOW == 0 && ex_style & WS_EX_NOACTIVATE == 0
++        && class != "topbar" && class != "Chrome_WidgetWin_0" && !class.contains("TrayIconMessageWindow")
++}
++
++struct Finder { pid: u32, found: HWND }
++unsafe extern "system" fn find_window(w: HWND, lp: LPARAM) -> i32 {
++    let f = &mut *(lp as *mut Finder);
++    let mut pid = 0u32;
++    GetWindowThreadProcessId(w, &mut pid);
++    if pid != f.pid { return 1; }
++    let mut cls = [0u16; 128];
++    let n = GetClassNameW(w, cls.as_mut_ptr(), 128).max(0) as usize;
++    let class = String::from_utf16_lossy(&cls[..n]);
++    let cloak = window_cloak(w);
++    let ex = GetWindowLongW(w, GWL_EXSTYLE) as u32;
++    let visible = IsWindowVisible(w) != 0;
++    if main_window_candidate(&class, GetWindowTextLengthW(w).max(0) as usize, ex, IsIconic(w) != 0, visible, cloak, GetWindow(w, GW_OWNER).is_null()) {
++        f.found = w;
++        return 0;
++    }
++    1
++}
++
++unsafe fn main_window_of(pid: u32) -> HWND {
++    let mut f = Finder { pid, found: null_mut() };
++    EnumWindows(Some(find_window), (&mut f as *mut Finder) as LPARAM);
++    f.found
++}
++
++pub(super) unsafe fn launch(pin: usize) {
++    watch(Target::Launch(pin), clicked_display(), GetForegroundWindow(), 5000);
++}
++
++pub(super) unsafe fn select(w: HWND, display: HMONITOR) {
++    let id = pid(w);
++    if id == 0 { return }
++    let prior = GetForegroundWindow();
++    let iconic = IsIconic(w) != 0;
++    let live = if iconic { null_mut() } else { MonitorFromWindow(w, MONITOR_DEFAULTTONULL) };
++    // A minimized window sits at (-32000,-32000), so inspect its saved normal
++    // placement to preserve its original monitor instead of dragging it to the
++    // clicked display.
++    let normal = if live.is_null() && iconic { normal_monitor(w) } else { null_mut() };
++    let display = pick_target_display(live, normal, display);
++    // Let Stage return a parked window and let Windows restore a minimized
++    // one first. Moving a parking spot would lose the saved normal bounds.
++    if !live.is_null() && live != display && !iconic {
++        relocate(w, display);
++    }
++    // A window Stage holds parked may take a moment to land and can bounce back; watch it longer then.
++    let ms = if is_stage_parked(w) { REACQUIRE_WINDOW_MS } else { WATCH_MS };
++    watch(Target::Window(w, id), display, prior, ms);
++    bring(w);
++}
++
++// An activation can complete asynchronously, or Stage can restore the old
++// home after Windows reports foreground. Never move a new foreground app, and
++// wait for Stage Manager's flight animation while the window is still parked.
++pub(super) unsafe fn verify() {
++    let Some(mut req) = PENDING.get() else { return };
++    let now = GetTickCount64();
++    let expired = now >= req.until;
++    let remaining = req.until.saturating_sub(now);
++    let fg = GetForegroundWindow();
++    let w = match req.target {
++        Target::Tray(owner) => {
++            // The tray app may show a window without getting the foreground (WS_EX_NOACTIVATE cannot grant
++            // AllowSetForegroundWindow when another app owns the foreground): look for a visible main window
++            // of its process and put it in front. Nothing appears (menu, or app stays hidden): stop at expiry.
++            if expired { cancel(); return }
++            let mut fpid = 0u32;
++            if !fg.is_null() { GetWindowThreadProcessId(fg, &mut fpid); }
++            let w = main_window_of(owner);
++            if w.is_null() { return }
++            let parked = is_stage_parked(w);
++            let live = MonitorFromWindow(w, MONITOR_DEFAULTTONULL);
++            let app_cloaked = is_window_app_cloaked(w);
++            let display = pick_target_display(live, null_mut(), req.display);
++            if app_cloaked {
++                nudge_app_cloaked(w);
++                req.nudges = req.nudges.saturating_add(1);
++            }
++            if fpid == owner && (fg == w || GetAncestor(fg, GA_ROOTOWNER) == w) {
++                if !parked && !live.is_null() && !app_cloaked {
++                    cancel();
++                    return;
++                }
++                req.target = Target::Window(w, owner);
++                req.display = display;
++                req.until = now + REACQUIRE_WINDOW_MS;
++                req.seen = true;
++                PENDING.set(Some(req));
++                return;
++            }
++            req.target = Target::Window(w, owner);
++            req.display = display;
++            req.until = now + if parked { REACQUIRE_WINDOW_MS } else { WATCH_MS };
++            req.seen = false;
++            PENDING.set(Some(req));
++            bring(w);
++            return;
++        }
++        Target::Window(w, id) => {
++            if pid(w) != id { cancel(); return }
++            if is_window_app_cloaked(w) && req.nudges < CLOAK_NUDGE_TRIES {
++                req.nudges += 1;
++                PENDING.set(Some(req));
++                nudge_app_cloaked(w);
++            }
++            if fg != w && GetAncestor(fg, GA_ROOTOWNER) != w {
++                let bar = BAR.load(Relaxed) as HWND;
++                let fg_matches_prior = !req.prior.is_null() && (fg == req.prior || GetAncestor(fg, GA_ROOTOWNER) == req.prior);
++                let fg_is_bar = !fg.is_null() && (fg == bar || fg == menubar::window());
++                if user_switched_elsewhere(req.seen, fg.is_null(), fg_matches_prior, fg_is_bar) {
++                    cancel();
++                    return;
++                }
++                let iconic = IsIconic(w) != 0;
++                let visible = IsWindowVisible(w) != 0;
++                let eligible = req.seen || is_stage_parked(w) || fg_matches_prior;
++                if should_reacquire(expired, iconic, visible, user_input_active(), eligible, req.reacquired) {
++                    req.reacquired += 1;
++                    PENDING.set(Some(req));
++                    bring(w);
++                    return;
++                }
++                if expired { cancel(); }
++                return;
++            }
++            if !req.seen {
++                req.seen = true;
++                PENDING.set(Some(req));
++            }
++            w
++        }
++        Target::Launch(index) => {
++            if expired { cancel(); return }
++            if fg.is_null() || !BTNS.with_borrow(|buttons| buttons.iter().any(|b| b.pin == Some(index) && b.wins.contains(&fg))) { return }
++            req.target = Target::Window(fg, pid(fg));
++            req.until = now + WATCH_MS;
++            req.seen = true;
++            PENDING.set(Some(req));
++            fg
++        }
++    };
++    if IsIconic(w) != 0 || IsWindowVisible(w) == 0 || GetAsyncKeyState(VK_LBUTTON as i32) < 0 {
++        if expired { cancel(); }
++        return;
++    }
++    let live = MonitorFromWindow(w, MONITOR_DEFAULTTONULL);
++    let parked = is_stage_parked(w);
++    if !should_relocate(live == req.display, live.is_null(), parked, remaining, expired) {
++        if expired { cancel(); }
++        return;
++    }
++    if req.tries >= 2 { cancel(); return }
++    req.tries += 1;
++    if expired {
++        cancel();
++    } else {
++        PENDING.set(Some(req));
++    }
++    relocate(w, req.display);
++}
++
++fn centered(r: RECT, work: RECT) -> RECT {
++    let width = (r.right - r.left).clamp(1, (work.right - work.left).max(1));
++    let height = (r.bottom - r.top).clamp(1, (work.bottom - work.top).max(1));
++    let left = work.left + (work.right - work.left - width) / 2;
++    let top = work.top + (work.bottom - work.top - height) / 2;
++    RECT { left, top, right: left + width, bottom: top + height }
++}
++
++unsafe fn relocate(w: HWND, display: HMONITOR) {
++    let mut mi: MONITORINFO = zeroed();
++    mi.cbSize = size_of::<MONITORINFO>() as u32;
++    if GetMonitorInfoW(display, &mut mi) == 0 || IsIconic(w) != 0 { return }
++    let maximized = IsZoomed(w) != 0;
++    let mut r: RECT = zeroed();
++    if GetWindowRect(w, &mut r) == 0 || r.right <= r.left || r.bottom <= r.top { return }
++    if maximized {
++        let mut wp: WINDOWPLACEMENT = zeroed();
++        wp.length = size_of::<WINDOWPLACEMENT>() as u32;
++        if GetWindowPlacement(w, &mut wp) == 0 { return }
++        r = wp.rcNormalPosition;
++        ShowWindow(w, SW_RESTORE);
++    }
++    let dst = centered(r, mi.rcWork);
++    SetWindowPos(w, null_mut(), dst.left, dst.top, dst.right - dst.left, dst.bottom - dst.top,
++        SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
++    if maximized { ShowWindow(w, SW_MAXIMIZE); }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn active_elsewhere_must_not_minimize() {
++        assert!(!should_minimize(true, false, false));
++        assert!(!should_minimize(true, true, true));
++        assert!(!should_minimize(false, false, true));
++        assert!(should_minimize(true, false, true));
++    }
++    #[test]
++    fn parked_secondary_to_main() {
++        let r = centered(RECT { left: 7840, top: 259, right: 10336, bottom: 1900 }, RECT { left: 0, top: 0, right: 3840, bottom: 2160 });
++        assert_eq!((r.left, r.top, r.right, r.bottom), (672, 259, 3168, 1900));
++    }
++    #[test]
++    fn negative_origin_and_smaller_screen() {
++        let r = centered(RECT { left: 0, top: 0, right: 2496, bottom: 600 }, RECT { left: -1600, top: -100, right: 0, bottom: 900 });
++        assert_eq!((r.left, r.top, r.right, r.bottom), (-1600, 100, 0, 700));
++    }
++    #[test]
++    fn normal_placement_preserves_secondary_monitor_for_minimized_window() {
++        let primary = 0x1001usize as HMONITOR;
++        let secondary = 0x2002usize as HMONITOR;
++        assert_eq!(pick_target_display(null_mut(), secondary, primary), secondary);
++        assert_eq!(pick_target_display(primary, secondary, primary), primary);
++        assert_eq!(pick_target_display(null_mut(), null_mut(), primary), primary);
++
++        assert!(valid_normal_rect(RECT { left: 1920, top: 100, right: 3000, bottom: 900 }));
++        assert!(valid_normal_rect(RECT { left: -1920, top: 0, right: -100, bottom: 1000 }));
++        assert!(!valid_normal_rect(RECT { left: -32000, top: -32000, right: -31800, bottom: -31900 }));
++        assert!(!valid_normal_rect(RECT { left: 100, top: 100, right: 100, bottom: 400 }));
++    }
++    #[test]
++    fn parse_parked_windows_json_extracts_handles_safely() {
++        let json = r#"[{"Handle":1311234,"HomeX":120,"HomeY":-40,"SpotX":5280},{"Handle": 4567890, "HomeX": 0}]"#;
++        assert_eq!(parse_parked_handles(json), vec![1311234, 4567890]);
++        assert!(parse_parked_handles("[]").is_empty());
++        assert!(parse_parked_handles(r#"[{"Handle":0},{"Handle":"bad""#).is_empty());
++    }
++    #[test]
++    fn reacquire_is_bounded_and_stops_on_user_input() {
++        assert!(should_reacquire(false, false, true, false, true, 0));
++        assert!(should_reacquire(false, false, true, false, true, REACQUIRE_TRIES - 1));
++        assert!(!should_reacquire(true, false, true, false, true, 0), "watch expired");
++        assert!(!should_reacquire(false, true, true, false, true, 0), "window minimized");
++        assert!(!should_reacquire(false, false, false, false, true, 0), "window hidden");
++        assert!(!should_reacquire(false, false, true, true, true, 0), "user input active: user is switching");
++        assert!(!should_reacquire(false, false, true, false, false, 0), "not eligible");
++        assert!(!should_reacquire(false, false, true, false, true, REACQUIRE_TRIES), "budget spent");
++        assert!(user_switched_elsewhere(true, false, false, false), "third app after target reached foreground");
++        assert!(!user_switched_elsewhere(true, false, true, false), "bounced back to prior persistent foreground");
++        assert!(!user_switched_elsewhere(true, false, false, true), "focus on bar itself");
++        assert!(!user_switched_elsewhere(false, false, false, false), "target has not reached foreground yet");
++    }
++
++    #[test]
++    fn tray_follow_only_picks_real_main_windows() {
++        let ex = 0x0004_0100u32; // WS_EX_APPWINDOW | WS_EX_WINDOWEDGE
++        assert!(main_window_candidate("Chrome_WidgetWin_1", 5, ex, false, true, 0, true));
++        assert!(main_window_candidate("Qt6121QWindowIcon", 5, ex, false, true, DWM_CLOAKED_APP, true), "app-cloaked visible Qt6 window");
++        assert!(!main_window_candidate("Chrome_WidgetWin_1", 5, ex, true, true, 0, true), "minimized");
++        assert!(!main_window_candidate("Chrome_WidgetWin_1", 5, ex, false, false, 0, true), "hidden");
++        assert!(!main_window_candidate("Qt6121QWindowIcon", 5, ex, false, false, DWM_CLOAKED_APP, true), "hidden and app-cloaked");
++        assert!(!main_window_candidate("Chrome_WidgetWin_1", 5, ex, false, true, 2, true), "shell-cloaked (other desktop / UWP)");
++        assert!(!main_window_candidate("Chrome_WidgetWin_1", 5, ex, false, true, 4, true), "inherited cloak");
++        assert!(!main_window_candidate("Chrome_WidgetWin_1", 0, ex, false, true, 0, true), "untitled");
++        assert!(!main_window_candidate("Chrome_WidgetWin_1", 5, ex, false, true, 0, false), "owned popup");
++        assert!(!main_window_candidate("Chrome_WidgetWin_1", 5, ex | 0x80, false, true, 0, true), "tool window");
++        assert!(!main_window_candidate("Chrome_WidgetWin_1", 5, ex | 0x0800_0000, false, true, 0, true), "no-activate overlay");
++        assert!(!main_window_candidate("Chrome_WidgetWin_0", 5, ex, false, true, 0, true), "message window");
++        assert!(!main_window_candidate("Qt6121TrayIconMessageWindowClass", 5, ex, false, true, 0, true));
++        assert!(!main_window_candidate("topbar", 5, ex, false, true, 0, true));
++    }
++
++    #[test]
++    fn stage_parked_window_waits_for_flight_until_timeout_fallback() {
++        // While still listed in parked-windows.json, never preempt Stage flight before expiry.
++        assert!(!should_relocate(false, true, true, 1200, false));
++        assert!(!should_relocate(false, true, true, 100, false));
++        assert!(!should_relocate(false, false, true, 100, false));
++        // Only rescue on expiry if the window is still stranded offscreen.
++        assert!(should_relocate(false, true, true, 0, true));
++        assert!(!should_relocate(false, false, true, 0, true));
++        assert!(!should_relocate(true, false, true, 0, true));
++
++        // Unparked offscreen window respects the 950ms grace window (remaining > 450ms).
++        assert!(!should_relocate(false, true, false, 600, false));
++        assert!(should_relocate(false, true, false, 400, false));
++    }
++}
+diff --git a/plugins/topbar/src/tray/order.rs b/plugins/topbar/src/tray/order.rs
+index c49c0a344db84e1ba964591ce5d3d7839e69fd23..17aba599b6b32c9b48f74f11f25557d3b3610b5b 100644
+--- a/plugins/topbar/src/tray/order.rs
++++ b/plugins/topbar/src/tray/order.rs
+@@ -26,16 +26,87 @@ pub(super) unsafe fn post_icon_at(hwnd: HWND, uid: u32, cb: u32, ver: u32, ev: u
+     }
+ }
+ 
++/// Whether a tray callback window belongs to Chromium/Electron (`Chrome_WidgetWin_*` / `Chrome_MessageWindow`):
++/// those apps register v4 icons and act on `WM_LBUTTONUP`; sending a trailing `NIN_SELECT` in the same burst can
++/// toggle a newly shown window right back to hidden.
++pub(super) fn is_chromium_tray_class(class: &str) -> bool {
++    matches!(class, "Chrome_WidgetWin_0" | "Chrome_WidgetWin_1" | "Chrome_MessageWindow")
++}
++
++/// Whether a tray callback window belongs to Qt 6's tray host (`Qt6*TrayIconMessageWindowClass`):
++/// Qt 6 maps `NIN_SELECT` (v4 packed) to Trigger and can double-toggle if `WM_LBUTTONUP` is also posted.
++pub(super) fn is_qt6_tray_class(class: &str) -> bool {
++    class.starts_with("Qt6") && class.ends_with("TrayIconMessageWindowClass")
++}
++
++/// Left-click tray notification sequence for `(ver, class, qt_telegram, double)`:
++/// - Qt 6 tray hosts (`QWindowsSystemTrayIcon` registers v4 and handles `NIN_SELECT` / `WM_LBUTTONDBLCLK`,
++///   ignoring `WM_LBUTTONUP`):
++///   - Single click (and Telegram, which maps both Trigger and DoubleClick to toggle): Explorer's v4
++///     `[WM_LBUTTONDOWN, WM_LBUTTONUP, NIN_SELECT]` so both standard Qt 6 (`NIN_SELECT`) and custom Qt 6
++///     handlers work without setting Qt 6's `m_ignoreNextMouseRelease` flag.
++///   - Non-Telegram Qt 6 double click: `[WM_LBUTTONDBLCLK, WM_LBUTTONUP, NIN_SELECT]` so `DoubleClick`
++///     fires and the trailing `NIN_SELECT` immediately clears Qt 6's `m_ignoreNextMouseRelease` (matching
++///     Explorer, preventing the next single click from being swallowed).
++/// - Chromium/Electron v4 tray hosts: `[WM_LBUTTONDOWN, WM_LBUTTONUP]` (+ `WM_LBUTTONDBLCLK` on double), no `NIN_SELECT`.
++/// - Other v3/v4 icons (including Qt 5 apps like WeChat): Explorer's `[WM_LBUTTONDOWN, WM_LBUTTONUP, NIN_SELECT]` (+ `WM_LBUTTONDBLCLK` on double).
++/// - Legacy icons (`ver < 3`): `[WM_LBUTTONDOWN, WM_LBUTTONUP]` (+ `WM_LBUTTONDBLCLK` on double).
++pub(super) fn tray_left_events(ver: u32, class: &str, qt_telegram: bool, double: bool) -> (u32, Vec<u32>) {
++    if qt_telegram {
++        return (4, vec![WM_LBUTTONDOWN, WM_LBUTTONUP, 0x400]);
++    }
++    if is_qt6_tray_class(class) {
++        return if double {
++            (4, vec![WM_LBUTTONDBLCLK, WM_LBUTTONUP, 0x400])
++        } else {
++            (4, vec![WM_LBUTTONDOWN, WM_LBUTTONUP, 0x400])
++        };
++    }
++    let mut out = vec![WM_LBUTTONDOWN, WM_LBUTTONUP];
++    if ver >= 3 && !(ver >= 4 && is_chromium_tray_class(class)) {
++        out.push(0x400); // NIN_SELECT
++    }
++    if double {
++        out.push(WM_LBUTTONDBLCLK);
++    }
++    (ver, out)
++}
++
++unsafe fn hwnd_class(h: HWND) -> String {
++    if h.is_null() {
++        return String::new();
++    }
++    let mut buf = [0u16; 128];
++    let n = GetClassNameW(h, buf.as_mut_ptr(), buf.len() as i32).max(0) as usize;
++    String::from_utf16_lossy(&buf[..n.min(buf.len())])
++}
++
+ /// Posts the same messages explorer would for a click on the icon; the app shows its own window or menu.
+ pub(crate) unsafe fn tray_click(t: (HWND, u32, u32, u32), left: bool) {
++    native_tray_click(t, left);
++}
++pub(super) unsafe fn native_tray_click(t: (HWND, u32, u32, u32), left: bool) {
+     let (hwnd, uid, cb, ver) = t;
+-    if cb == 0 || hwnd.is_null() {
++    // Qt 6 expects packed v4 notifications even if SETVERSION was lost.
++    let qt_telegram = cb != 0 && favorites::telegram(hwnd, left);
++    if cb == 0 {
++        if hwnd.is_null() && player_key(uid).is_some() {
++            if left {
++                activate_personal_player(uid);
++            } else {
++                personal_player_menu(uid);
++            }
++        }
+         return;
+     }
++    let class = hwnd_class(hwnd);
+     let mut pid = 0u32;
+     GetWindowThreadProcessId(hwnd, &mut pid);
++    let fg_before = GetForegroundWindow();
++    let fg_pid_before = window_pid(fg_before);
+     AllowSetForegroundWindow(pid); // so the app can bring its popup menu to the front
+-    let post = |ev| post_icon(hwnd, uid, cb, ver, ev);
++    let mut pt: POINT = zeroed();
++    GetCursorPos(&mut pt);
+     // what Explorer sends: the raw button messages always, plus NIN_SELECT / WM_CONTEXTMENU from version 3 on
+     // (Explorer sends these for version 3 icons too, and icons that only show their menu on WM_CONTEXTMENU missed
+     // the right click when it was sent only for version 4). Many apps open only on the button-up or the double click
+@@ -46,19 +117,60 @@ pub(crate) unsafe fn tray_click(t: (HWND, u32, u32, u32), left: bool) {
+     if double {
+         LAST_CLICK.set((0, 0, 0)); // a third click starts a new pair
+     }
+-    match (left, ver >= 3) {
+-        (true, v3) => {
+-            [WM_LBUTTONDOWN, WM_LBUTTONUP].into_iter().for_each(post);
+-            if v3 { post(0x400); } // NIN_SELECT
+-            if double { post(WM_LBUTTONDBLCLK); }
++    if left {
++        let (send_ver, events) = tray_left_events(ver, &class, qt_telegram, double);
++        for ev in events {
++            post_icon_at(hwnd, uid, cb, send_ver, ev, pt);
++        }
++        // topbar runs WS_EX_NOACTIVATE, so AllowSetForegroundWindow fails while another app (e.g. Kettu) owns the
++        // foreground: follow the tray owner's main window and bring it forward once it shows or is Stage-parked.
++        // Telegram's favorites::verify handles its own Qt6 QWindowIcon check (including app-cloaked recovery).
++        if !qt_telegram && pid != 0 && pid != std::process::id() && (fg_pid_before != pid || crate::dock_wake::is_window_app_cloaked(fg_before)) {
++            crate::dock_wake::tray_follow(pid);
++        }
++    } else {
++        let send_ver = if qt_telegram || is_qt6_tray_class(&class) { 4 } else { ver };
++        for ev in [WM_RBUTTONDOWN, WM_RBUTTONUP] {
++            post_icon_at(hwnd, uid, cb, send_ver, ev, pt);
+         }
+-        (false, v3) => {
+-            [WM_RBUTTONDOWN, WM_RBUTTONUP].into_iter().for_each(post);
+-            if v3 { post(WM_CONTEXTMENU); }
++        if send_ver >= 3 {
++            post_icon_at(hwnd, uid, cb, send_ver, WM_CONTEXTMENU, pt);
+         }
+     }
+ }
+ 
++/// Deterministic ordering for the Dock's pure tray palette:
++/// includes every visible icon except DeskFold and icons already covered by a
++/// matched Dock favorites alias group, ordered by `shown` (`topbar-tray.txt`)
++/// first and then lexicographically by lowercase exe name + uid.
++pub(crate) fn palette_order(
++    icons: &[TIcon],
++    shown: Option<&[String]>,
++    covered: &[usize],
++    cap: usize,
++) -> (Vec<usize>, Vec<usize>) {
++    let mut v: Vec<usize> = icons
++        .iter()
++        .enumerate()
++        .filter(|(i, x)| !x.hidden && x.key != "deskfold.exe" && !covered.contains(i))
++        .map(|(i, _)| i)
++        .collect();
++    v.sort_by(|&a, &b| {
++        let rank = |i: usize| {
++            shown
++                .and_then(|s| s.iter().position(|k| k.eq_ignore_ascii_case(&icons[i].key)))
++                .unwrap_or(usize::MAX)
++        };
++        rank(a)
++            .cmp(&rank(b))
++            .then_with(|| icons[a].key.cmp(&icons[b].key))
++            .then_with(|| icons[a].uid.cmp(&icons[b].uid))
++            .then_with(|| a.cmp(&b))
++    });
++    let overflow = if v.len() > cap { v.split_off(cap) } else { Vec::new() };
++    (v, overflow)
++}
++
+ fn with_tray<R>(f: impl FnOnce(&[TIcon], &[String], bool) -> R) -> R {
+     let all = show_all_icons();
+     SHOWN.with_borrow(|shown| TAPPS.with_borrow(|icons| f(icons, shown.as_deref().unwrap_or_default(), all)))
+@@ -73,6 +185,12 @@ pub(crate) fn bar_idx() -> Vec<usize> {
+     if second::hides().tray {
+         return Vec::new();
+     }
++    if menubar::on() {
++        let shown = SHOWN.with_borrow(|s| s.clone());
++        let covered = favorites::covered();
++        let cap = menubar::palette_capacity();
++        return TAPPS.with_borrow(|t| palette_order(t, shown.as_deref(), &covered, cap).0);
++    }
+     with_tray(|t, shown, all| {
+         let mut v: Vec<usize> = t.iter().enumerate().filter(|(_, x)| !x.hidden && kept(x, shown, all)).map(|(i, _)| i).collect();
+         // the saved list is also the order (#821); icons not in it keep the order they registered in, after the others
+@@ -226,6 +344,12 @@ pub(crate) fn drag_overflow(keys: impl IntoIterator<Item = String>, key: &str, t
+ 
+ /// Indices into TAPPS of the icons only the flyout shows (everything not kept on the bar).
+ pub(crate) fn over_idx() -> Vec<usize> {
++    if menubar::on() {
++        let shown = SHOWN.with_borrow(|s| s.clone());
++        let covered = favorites::covered();
++        let cap = menubar::palette_capacity();
++        return TAPPS.with_borrow(|t| palette_order(t, shown.as_deref(), &covered, cap).1);
++    }
+     with_tray(|t, shown, all| {
+         if all { return Vec::new(); }
+         let mut cells: Vec<_> = (0..t.len()).filter(|&i| !t[i].hidden && !kept(&t[i], shown, all)).collect();
+diff --git a/plugins/topbar/src/tray/tray_tests.rs b/plugins/topbar/src/tray/tray_tests.rs
+index 0a1eca162930896c7d8d1acecd08df31d146bda6..9d65ecf62f73bb79ec9b5819fa021a4e954fce0e 100644
+--- a/plugins/topbar/src/tray/tray_tests.rs
++++ b/plugins/topbar/src/tray/tray_tests.rs
+@@ -610,6 +610,53 @@ mod tray_cases {
+         assert!(rect_changed(None, rc));
+         assert!(!rect_changed(Some(rc), rc));
+         assert!(rect_changed(Some(rc), [0, 1032, 1920, 1079]));
++}
++#[test]
++    fn tray_left_click_avoids_double_trigger_for_chromium_v4_and_qt6() {
++        // Chromium/Electron v4 tray hosts act on WM_LBUTTONUP and must not receive a trailing NIN_SELECT.
++        assert_eq!(
++            super::order::tray_left_events(4, "Chrome_WidgetWin_0", false, false),
++            (4, vec![WM_LBUTTONDOWN, WM_LBUTTONUP])
++        );
++        assert_eq!(
++            super::order::tray_left_events(4, "Chrome_WidgetWin_1", false, true),
++            (4, vec![WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK])
++        );
++        assert_eq!(
++            super::order::tray_left_events(4, "Chrome_MessageWindow", false, false),
++            (4, vec![WM_LBUTTONDOWN, WM_LBUTTONUP])
++        );
++        // Qt 6 tray hosts: Explorer v4 single-click sequence; non-Telegram double-click clears m_ignoreNextMouseRelease.
++        assert_eq!(
++            super::order::tray_left_events(0, "Qt6121TrayIconMessageWindowClass", false, false),
++            (4, vec![WM_LBUTTONDOWN, WM_LBUTTONUP, 0x400])
++        );
++        assert_eq!(
++            super::order::tray_left_events(4, "Qt624TrayIconMessageWindowClass", false, true),
++            (4, vec![WM_LBUTTONDBLCLK, WM_LBUTTONUP, 0x400])
++        );
++        assert_eq!(
++            super::order::tray_left_events(4, "Qt673TrayIconMessageWindowClass", true, true),
++            (4, vec![WM_LBUTTONDOWN, WM_LBUTTONUP, 0x400])
++        );
++        // Qt 5 tray hosts (e.g. WeChat) keep standard ver-based Explorer sequence.
++        assert_eq!(
++            super::order::tray_left_events(4, "Qt51514WxTrayIconMessageWindowClass", false, false),
++            (4, vec![WM_LBUTTONDOWN, WM_LBUTTONUP, 0x400])
++        );
++        // Standard v3/v4 Win32 icons keep Explorer's sequence; legacy v0 sends no NIN_SELECT.
++        assert_eq!(
++            super::order::tray_left_events(3, "Static", false, false),
++            (3, vec![WM_LBUTTONDOWN, WM_LBUTTONUP, 0x400])
++        );
++        assert_eq!(
++            super::order::tray_left_events(4, "Static", false, false),
++            (4, vec![WM_LBUTTONDOWN, WM_LBUTTONUP, 0x400])
++        );
++        assert_eq!(
++            super::order::tray_left_events(0, "Static", false, false),
++            (0, vec![WM_LBUTTONDOWN, WM_LBUTTONUP])
++        );
+     }
+ }
+ 

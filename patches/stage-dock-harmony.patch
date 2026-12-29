@@ -13,7 +13,7 @@ index a5564f4..c84f84b 100644
  	cards  map[string]*cardState // per set key, what a card remembers between frames
  	scroll float32
 diff --git a/stage_mgr_go/internal/app/events.go b/stage_mgr_go/internal/app/events.go
-index ab80baa..2d04da7 100644
+index ab80baa..fc986f4 100644
 --- a/stage_mgr_go/internal/app/events.go
 +++ b/stage_mgr_go/internal/app/events.go
 @@ -419,11 +419,47 @@ func (a *App) minimizeTo(d *display, next []string) {
@@ -126,12 +126,16 @@ index ab80baa..2d04da7 100644
  // onForeground follows the user to another window: its app takes the stage.
  func (a *App) onForeground(h winapi.HWND) {
  	if !a.ready {
-@@ -590,12 +650,14 @@ func (a *App) onForeground(h winapi.HWND) {
+@@ -590,12 +650,18 @@ func (a *App) onForeground(h winapi.HWND) {
  			a.media.capture([]winapi.HWND{prev}, false, time.Second, a.redraw)
  		}
  	}
 -	a.fg.prev = catalog.RootOwner(h)
 +	root := catalog.RootOwner(h)
++	if a.isDeparting(root) {
++		debugf("ignore departing foreground %x during switch", h)
++		return
++	}
 +	parked := a.park.IsParked(root)
 +	a.fg.prev = root
  	if a.settings.StageList {
@@ -143,7 +147,7 @@ index ab80baa..2d04da7 100644
  	if catalog.IsDesktop(h) {
  		// A single click only transfers focus to Explorer.
  		return
-@@ -604,7 +666,7 @@ func (a *App) onForeground(h winapi.HWND) {
+@@ -604,7 +670,7 @@ func (a *App) onForeground(h winapi.HWND) {
  	if a.fg.timer != nil {
  		a.fg.timer.Stop()
  	}
@@ -152,7 +156,7 @@ index ab80baa..2d04da7 100644
  }
  
  func sameProcess(a, b winapi.HWND) bool {
-@@ -613,6 +675,53 @@ func sameProcess(a, b winapi.HWND) bool {
+@@ -613,6 +679,53 @@ func sameProcess(a, b winapi.HWND) bool {
  	return pa != 0 && pa == pb
  }
  
@@ -206,7 +210,7 @@ index ab80baa..2d04da7 100644
  func (a *App) syncWallpaper() {
  	want := a.wantsWinDesktop() && a.settings.ClickDesktopClears
  	if want == (a.unhookWallpaper != nil) {
-@@ -626,7 +735,7 @@ func (a *App) syncWallpaper() {
+@@ -626,7 +739,7 @@ func (a *App) syncWallpaper() {
  	unhook, err := winapi.HookWallpaperPair(func(first, cur winapi.Point) {
  		post(func() {
  			if d := a.desktopPair(first, cur); d != nil {
@@ -215,7 +219,7 @@ index ab80baa..2d04da7 100644
  			}
  		})
  	})
-@@ -646,9 +755,15 @@ func (a *App) desktopPair(first, cur winapi.Point) *display {
+@@ -646,9 +759,15 @@ func (a *App) desktopPair(first, cur winapi.Point) *display {
  		return nil
  	}
  	d := a.displayByHandle(winapi.MonitorFromPoint(cur))
@@ -232,7 +236,7 @@ index ab80baa..2d04da7 100644
  	// The strip lets clicks through wherever no card is: those reach the
  	// wallpaper and count.
  	if d.strip != nil && d.strip.visible && d.strip.rect.Contains(cur) && d.strip.over(cur) {
-@@ -703,7 +818,10 @@ func (a *App) settleForeground() {
+@@ -703,8 +822,19 @@ func (a *App) settleForeground() {
  	if d.model.OnStage(w.App) {
  		// The foreground stayed on the stage: whatever closed is over.
  		a.closed.d = nil
@@ -242,9 +246,18 @@ index ab80baa..2d04da7 100644
 +			a.refreshSoon()
 +		} else if a.park.IsParked(w.HWND) {
  			a.park.Unpark(w.HWND)
++			if needsCompositorWake(winapi.ClassName(w.HWND)) {
++				target := w.HWND
++				after(45*time.Millisecond, func() {
++					if winapi.IsWindow(target) && winapi.IsWindowVisible(target) && !winapi.IsIconic(target) && !a.park.IsParked(target) {
++						winapi.Redraw(target)
++					}
++				})
++			}
  			a.refreshSoon()
  		}
-@@ -712,6 +830,12 @@ func (a *App) settleForeground() {
+ 		return
+@@ -712,6 +842,12 @@ func (a *App) settleForeground() {
  	if a.keepStage() {
  		return
  	}
@@ -258,7 +271,7 @@ index ab80baa..2d04da7 100644
  	// already brought its window up: the stage it leaves fades under it.
  	// A companion, as a TortoiseSVN dialog opened from the file manager,
 diff --git a/stage_mgr_go/internal/app/minimize_test.go b/stage_mgr_go/internal/app/minimize_test.go
-index 847a693..22c6661 100644
+index 847a693..225afe1 100644
 --- a/stage_mgr_go/internal/app/minimize_test.go
 +++ b/stage_mgr_go/internal/app/minimize_test.go
 @@ -1,6 +1,7 @@
@@ -269,7 +282,7 @@ index 847a693..22c6661 100644
  	"testing"
  	"time"
  
-@@ -42,3 +43,98 @@ func TestEndMinimizeStopsTheFollow(t *testing.T) {
+@@ -42,3 +43,134 @@ func TestEndMinimizeStopsTheFollow(t *testing.T) {
  		t.Error("an ended minimize is still followed")
  	}
  }
@@ -325,6 +338,42 @@ index 847a693..22c6661 100644
 +	if needsCompositorWake("Notepad") || needsCompositorWake("CabinetWClass") {
 +		t.Fatal("non-Chromium classes should not trigger compositor wake")
 +	}
++
++	// Explicit activating switches activate on land when not early.
++	if !shouldActivateOnLand(true, false, 10, false, 20) {
++		t.Fatal("explicit non-early switch must activate on land")
++	}
++	if shouldActivateOnLand(true, true, 10, false, 10) {
++		t.Fatal("already-activated early non-parked switch need not re-activate")
++	}
++	// Followed switches returning a parked window must re-activate on land if focus bounced away.
++	if !shouldActivateOnLand(false, false, 10, true, 20) {
++		t.Fatal("followed switch with parked focus must re-activate on land when focus bounced")
++	}
++	if shouldActivateOnLand(false, false, 10, true, 10) {
++		t.Fatal("followed switch need not re-activate when focus already stayed on target")
++	}
++	if shouldActivateOnLand(false, false, 10, false, 20) {
++		t.Fatal("followed switch for unparked focus must not steal focus back")
++	}
++	if shouldActivateOnLand(true, false, 0, true, 20) {
++		t.Fatal("zero focus hwnd must not activate")
++	}
++
++	// Spurious foreground events from departing windows during an active switch are ignored.
++	dep := []winapi.HWND{100, 200}
++	if !ignoreDepartingForeground(true, 100, dep) {
++		t.Fatal("departing window foreground during active switch must be ignored")
++	}
++	if ignoreDepartingForeground(true, 300, dep) {
++		t.Fatal("unrelated window foreground during active switch must not be ignored")
++	}
++	if ignoreDepartingForeground(false, 100, dep) {
++		t.Fatal("idle app must not ignore foreground events")
++	}
++	if ignoreDepartingForeground(true, 0, dep) {
++		t.Fatal("zero root must not be ignored")
++	}
 +}
 +
 +func TestDesktopToggleTargetRoundTripAndClosedApps(t *testing.T) {
@@ -369,7 +418,7 @@ index 847a693..22c6661 100644
 +	}
 +}
 diff --git a/stage_mgr_go/internal/app/switch.go b/stage_mgr_go/internal/app/switch.go
-index 94c7bf5..3bea0bf 100644
+index 94c7bf5..49918d7 100644
 --- a/stage_mgr_go/internal/app/switch.go
 +++ b/stage_mgr_go/internal/app/switch.go
 @@ -6,6 +6,7 @@ import (
@@ -380,7 +429,18 @@ index 94c7bf5..3bea0bf 100644
  	"github.com/e1roy/stage_manager_for_windows/internal/winapi"
  )
  
-@@ -241,10 +242,22 @@ type handover struct {
+@@ -145,6 +146,10 @@ func (a *App) start(r *switchRequest) {
+ 	debugf("switch %s to %v: departing %v arriving %v focus %x activate=%v followed=%v",
+ 		d.mon.Device, next, hwnds(departing), hwnds(arriving), focus, activate, followed)
+ 	r.focus = focus
++	r.departing = make([]winapi.HWND, len(departing))
++	for i, w := range departing {
++		r.departing[i] = w.HWND
++	}
+ 	a.take(holdSwitch, r)
+ 	// Stills taken as the pointer came to the strip are fresh enough, and
+ 	// the windows in the air have theirs; the rest make do with what they
+@@ -241,10 +246,51 @@ type handover struct {
  	homes map[winapi.HWND]winapi.Rect
  }
  
@@ -396,6 +456,35 @@ index 94c7bf5..3bea0bf 100644
 +	return parking.NeedsCompositorWake(class)
 +}
 +
++// shouldActivateOnLand reports whether handover.land must activate focus after
++// unparking parked windows. Besides explicit activating switches that did not
++// activate early, a followed switch whose focus window was parked off-screen
++// must re-assert foreground on landing if focus bounced away during the flight.
++func shouldActivateOnLand(activate, early bool, focus winapi.HWND, focusWasParked bool, fg winapi.HWND) bool {
++	if focus == 0 {
++		return false
++	}
++	if activate && !early {
++		return true
++	}
++	return focusWasParked && fg != focus
++}
++
++// ignoreDepartingForeground reports whether a foreground event arriving while
++// a stage switch is in flight belongs to a window being parked by that switch
++// (a spurious focus bounce from a departing window as it leaves the screen).
++func ignoreDepartingForeground(busy bool, root winapi.HWND, departing []winapi.HWND) bool {
++	return busy && root != 0 && slices.Contains(departing, root)
++}
++
++func (a *App) isDeparting(root winapi.HWND) bool {
++	var dep []winapi.HWND
++	if a.running != nil {
++		dep = a.running.departing
++	}
++	return ignoreDepartingForeground(a.busy(), root, dep)
++}
++
  // takeOff runs once the flights cover the windows: the leaving windows go,
 -// and, as Windows does, the arriving window is activated before it flies
 -// rather than after it lands, so its title bar does not change color on
@@ -406,7 +495,7 @@ index 94c7bf5..3bea0bf 100644
  func (h *handover) takeOff() {
  	// Not on a display gone or no longer managed since the flights left,
  	// nor once quitting: those windows went home already.
-@@ -261,7 +274,7 @@ func (h *handover) takeOff() {
+@@ -261,7 +307,7 @@ func (h *handover) takeOff() {
  			delete(h.homes, w.HWND)
  		}
  	}
@@ -415,10 +504,11 @@ index 94c7bf5..3bea0bf 100644
  		h.early = true
  		ok := winapi.Activate(h.focus)
  		debugf("activate early %x ok=%v fg=%x", h.focus, ok, winapi.Foreground())
-@@ -296,6 +309,22 @@ func (h *handover) land() {
+@@ -296,9 +342,26 @@ func (h *handover) land() {
  		// with theirs.
  		h.a.correctBackground(h.departing)
  		h.a.park.UnparkUnder(h.front, parked...)
+-		if h.activate && !h.early && h.focus != 0 {
 +		var wakeLater []winapi.HWND
 +		for _, w := range parked {
 +			if needsCompositorWake(winapi.ClassName(w)) {
@@ -435,9 +525,24 @@ index 94c7bf5..3bea0bf 100644
 +				}
 +			})
 +		}
- 		if h.activate && !h.early && h.focus != 0 {
++		focusWasParked := slices.Contains(parked, h.focus)
++		if shouldActivateOnLand(h.activate, h.early, h.focus, focusWasParked, winapi.Foreground()) {
  			ok := winapi.Activate(h.focus)
- 			debugf("activate late %x ok=%v fg=%x", h.focus, ok, winapi.Foreground())
+-			debugf("activate late %x ok=%v fg=%x", h.focus, ok, winapi.Foreground())
++			debugf("activate late %x ok=%v fg=%x parked=%v", h.focus, ok, winapi.Foreground(), focusWasParked)
+ 		}
+ 		h.a.livenLater(h.arriving)
+ 	}
+@@ -347,7 +410,8 @@ type switchRequest struct {
+ 	// request's, as split is: kept on the App, one left by a switch taken
+ 	// over by another that kept the window on the stage would send it to
+ 	// that old place the next time it left.
+-	homes map[winapi.HWND]winapi.Rect
++	homes     map[winapi.HWND]winapi.Rect
++	departing []winapi.HWND
+ }
+ 
+ // inherit takes the homes of from, a request this one takes over from,
 diff --git a/stage_mgr_go/internal/parking/parking.go b/stage_mgr_go/internal/parking/parking.go
 index 694739b..22d9025 100644
 --- a/stage_mgr_go/internal/parking/parking.go

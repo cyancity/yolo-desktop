@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "upstream": {
-    "repository": "https://github.com/Lemxy/WinRust.git",
-    "branch": "v0.8.8",
-    "commit": "adf32f898f7d269e6633189e2aa55e084e3cdb23",
+    "repository": "https://github.com/HuhDept/WinRust.git",
+    "branch": "v0.9.0",
+    "commit": "b2ee254914cfebaad4c1947e008626592fca28b8",
     "accepted_commits": [
       "e26f746",
       "9a67b9b",
@@ -14,42 +14,22 @@
       "7fa20cc",
       "2d830e0",
       "d710b78",
-      "adf32f8"
+      "adf32f8",
+      "6f872c9",
+      "b2ee254"
     ],
     "patch_commits": {}
   },
   "patches": {
     "core_candidates": [
-      "09-dock-dpi-backdrop.patch",
-      "10-dock-wake.patch",
-      "13-pin-restore.patch",
-      "18-tray-flicker.patch",
-      "20-dock-system-controls.patch",
-      "28-capsule-liquid-glass-fix.patch",
-      "29-tray-bounds-dock-system-and-favorites.patch",
-      "30-explorer-window-filter.patch",
-      "31-topbar-anti-hang-and-perf.patch"
+      "01-explorer-window-filter.patch",
+      "03-dock-wake-and-tray-handoff.patch"
     ],
     "personal_mods": [
-      "01-storage-theme.patch",
-      "02-media-island.patch",
-      "03-dock-controls.patch",
-      "04-chrome-profiles.patch",
-      "05-oxid-integration.patch",
-      "06-capsule-glass.patch",
-      "07-capsule-hide.patch",
-      "08-tray-palette.patch",
-      "11-island-controls.patch",
-      "12-player-and-tray.patch",
-      "14-tray-pocket-direct.patch",
-      "15-virtual-desktop-direct.patch",
-      "16-fullscreen-desktop-peek.patch",
-      "19-fullscreen-start-island.patch",
-      "23-yolo-oxid-dock-gap.patch",
-      "24-yolo-oxid-clock-compact.patch",
-      "25-retire-cindy-and-local-paths.patch",
-      "26-player-process-tray-and-dedup.patch",
-      "27-native-system-controls.patch"
+      "04-storage-and-paths.patch",
+      "05-media-island-and-lyrics.patch",
+      "06-dock-glass-layout-and-tray.patch",
+      "07-native-windows-shell.patch"
     ]
   },
   "rule": "core_candidates are reviewed for upstream PRs or a small bridge patch. personal_mods move to the yolo-layer and must not be replayed on every upstream rebase. A patch already present in upstream is skipped by Sync-Upstream.ps1."

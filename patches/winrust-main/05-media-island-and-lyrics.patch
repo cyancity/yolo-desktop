@@ -1,80 +1,9 @@
-diff --git a/Cargo.lock b/Cargo.lock
-index 00c4a29..e095ba2 100644
---- a/Cargo.lock
-+++ b/Cargo.lock
-@@ -1261,6 +1261,12 @@ dependencies = [
-  "hashbrown 0.17.1",
- ]
- 
-+[[package]]
-+name = "itoa"
-+version = "1.0.19"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
-+
- [[package]]
- name = "jni"
- version = "0.22.5"
-@@ -2605,6 +2611,19 @@ dependencies = [
-  "syn 3.0.10",
- ]
- 
-+[[package]]
-+name = "serde_json"
-+version = "1.0.157"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
-+dependencies = [
-+ "itoa",
-+ "memchr",
-+ "serde",
-+ "serde_core",
-+ "zmij",
-+]
-+
- [[package]]
- name = "serde_repr"
- version = "0.1.21"
-@@ -3049,6 +3068,7 @@ dependencies = [
-  "image-webp",
-  "pinyin",
-  "rust-glass",
-+ "serde_json",
-  "windows",
-  "windows-core",
-  "windows-sys 0.61.2",
-@@ -4183,6 +4203,12 @@ version = "0.6.8"
- source = "registry+https://github.com/rust-lang/crates.io-index"
- checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
- 
-+[[package]]
-+name = "zmij"
-+version = "1.0.23"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-+
- [[package]]
- name = "zopfli"
- version = "0.8.4"
-diff --git a/plugins/topbar/Cargo.toml b/plugins/topbar/Cargo.toml
-index d10ca04..7a6b9e6 100644
---- a/plugins/topbar/Cargo.toml
-+++ b/plugins/topbar/Cargo.toml
-@@ -14,6 +14,8 @@ windows-sys = { version = "0.61.2", features = ["Win32_Devices_Bluetooth", "Win3
- windows-core = "0.62" # the #[interface] macro of the touch keyboard switch expands to it
- windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Media_KernelStreaming", "Win32_Media_MediaFoundation", "Win32_Devices_FunctionDiscovery", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_Rpc", "Win32_System_Wmi", "Win32_Graphics_Gdi", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell_PropertiesSystem", "Win32_Storage_FileSystem", "Devices_Radios", "ApplicationModel", "Data_Json", "UI_Notifications", "UI_Notifications_Management", "Foundation_Collections", "Media_Control", "Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Networking_Connectivity", "Networking_NetworkOperators", "Win32_UI_TextServices", "Win32_UI_Input_KeyboardAndMouse"] }
- 
-+serde_json = "1"
-+
- [build-dependencies]
- embed-resource = "3"
- 
 diff --git a/plugins/topbar/src/custom_island.rs b/plugins/topbar/src/custom_island.rs
 new file mode 100644
-index 0000000..6613035
+index 0000000000000000000000000000000000000000..0e45652c5b7816a4e801dc0509655b5086d74c7b
 --- /dev/null
 +++ b/plugins/topbar/src/custom_island.rs
-@@ -0,0 +1,800 @@
+@@ -0,0 +1,825 @@
 +//! topbar: the Dynamic Island, a pill (or a notch hanging from the top edge) in the middle of the top of the
 +//! primary screen. Three sizes, animated with a spring between them:
 +//!   - slim:     a thin line, when "fold into a thin line" is on and nothing plays, or after a right click;
@@ -221,6 +150,10 @@ index 0000000..6613035
 +    }
 +}
 +
++fn fullscreen_size(fullscreen: bool, normal: Size) -> Size {
++    if fullscreen { Size::Slim } else { normal }
++}
++
 +fn dims(s: Size, playing: bool, has_media: bool) -> (f32, f32) {
 +    let (w, h) = match s {
 +        Size::Slim => SLIM,
@@ -232,7 +165,7 @@ index 0000000..6613035
 +    let (w,h) = if personal::prefs().enabled {
 +        match s {
 +            Size::Expanded if has_media => (368.,152.),
-+            Size::Compact if has_media => (252.,36.),
++            Size::Compact if has_media => (312.,36.),
 +            Size::Compact => (112.,34.),
 +            _ => (w,h),
 +        }
@@ -275,6 +208,12 @@ index 0000000..6613035
 +
 +fn controls_visible(h:i32)->bool{
 +    if personal::prefs().enabled {h>=sc(148)}else{has_controls(h)}
++}
++
++// Hit testing uses only the session from the last successful paint.
++fn control_hit(w: i32, h: i32, x: i32, y: i32) -> Option<usize> {
++    if !controls_visible(h) || !music_target::available() { return None; }
++    media_buttons(w,h).iter().position(|r| hit(r,x,y))
 +}
 +
 +fn hit(r: &RECT, x: i32, y: i32) -> bool {
@@ -394,7 +333,8 @@ index 0000000..6613035
 +unsafe fn step() -> bool {
 +    let prefs = personal::prefs();
 +    let (fs, focus) = if prefs.enabled { personal::context() } else { (fullscreen_app(), false) };
-+    let want_on = on() && !fs;
++    // Keep a slim, click-through pill visible over fullscreen content.
++    let want_on = on();
 +    let m = media();
 +    let playing = m.as_ref().is_some_and(|m| m.playing);
 +    let t = now();
@@ -406,8 +346,15 @@ index 0000000..6613035
 +        }
 +        s.track = title;
 +        let keep_open = playing && !s.folded && crate::opt(Opt::IslandKeepOpen) != 0;
-+        let size = target(s.hover, s.pinned || keep_open, s.folded, t < s.peek_until, slim_allowed(), playing);
-+        let size = if prefs.enabled {personal::size(size, focus, s.hover, prefs.hover_only)} else { size };
++        let normal_size = {
++            let size = target(s.hover, s.pinned || keep_open, s.folded, t < s.peek_until, slim_allowed(), playing);
++            let size = if prefs.enabled {personal::size(size, focus, s.hover, prefs.hover_only)} else { size };
++            // Keep a clock at rest. An explicit fold still takes priority.
++            if prefs.enabled && !s.folded && size == Size::Slim { Size::Compact } else { size }
++        };
++        // Fullscreen owns the surface. Keep only the thin horizontal island so it
++        // does not compete with the video or game and never expands on hover.
++        let size = fullscreen_size(fs, normal_size);
 +        let (tw, th) = dims(size, playing, m.is_some());
 +        // real elapsed time: a late WM_TIMER must not slow the animation down (clamped after a rest)
 +        let dt = (t.saturating_sub(s.last_frame) as f32 / 1000.0).clamp(0.004, 0.05);
@@ -574,7 +521,9 @@ index 0000000..6613035
 +
 +    let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
 +    let (dst, size, src) = (POINT { x: sx, y: sy }, SIZE { cx: w, cy: h }, POINT { x: 0, y: 0 });
-+    UpdateLayeredWindow(hwnd, screen, &dst, &size, dc, &src, 0, &blend, ULW_ALPHA);
++    if UpdateLayeredWindow(hwnd, screen, &dst, &size, dc, &src, 0, &blend, ULW_ALPHA) != 0 {
++        music_target::present(m.filter(|_| custom && controls_visible(h)));
++    }
 +    if !ST.with_borrow(|s| s.shown) {
 +        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 +        ST.with_borrow_mut(|s| s.shown = true);
@@ -715,7 +664,7 @@ index 0000000..6613035
 +            // the hover follows the pointer itself: WM_MOUSELEAVE misses a pointer that leaves while the window shrinks
 +            let over = pointer_in(h);
 +            let (w, hh) = ST.with_borrow(|s| (sc(s.w as i32), sc(s.h as i32)));
-+            let hot = over.filter(|_| controls_visible(hh)).and_then(|(x, y)| media_buttons(w, hh).iter().position(|r| hit(r, x, y))).map_or(-1, |i| i as i32);
++            let hot = over.and_then(|(x, y)| control_hit(w, hh, x, y)).map_or(-1, |i| i as i32);
 +            let changed = ST.with_borrow_mut(|s| {
 +                let hover = over.is_some() && s.alpha > 0.5;
 +                let c = s.hover != hover || s.hot != hot;
@@ -769,9 +718,8 @@ index 0000000..6613035
 +        WM_LBUTTONDOWN => {
 +            let (x, y) = ((lp & 0xFFFF) as i16 as i32, (lp >> 16 & 0xFFFF) as i16 as i32);
 +            let (w, hh) = ST.with_borrow(|s| (sc(s.w as i32), sc(s.h as i32)));
-+            let button = (controls_visible(hh) && media().is_some_and(|m|m.session.is_some())).then(|| media_buttons(w, hh).iter().position(|r| hit(r, x, y))).flatten();
-+            match button {
-+                Some(i) => crate::quick::media(i as u8),
++            match control_hit(w, hh, x, y) {
++                Some(i) => music_target::press(i),
 +                None => ST.with_borrow_mut(|s| {
 +                    s.pinned = !s.pinned;
 +                    s.folded = false;
@@ -841,6 +789,12 @@ index 0000000..6613035
 +    }
 +
 +    #[test]
++    fn fullscreen_collapses_to_a_slim_strip() {
++        assert_eq!(fullscreen_size(true, Size::Expanded), Size::Slim);
++        assert_eq!(fullscreen_size(false, Size::Expanded), Size::Expanded);
++    }
++
++    #[test]
 +    fn folds_when_asked_or_idle_with_slim_on() {
 +        assert_eq!(target(false, false, true, false, false, true), Size::Slim);
 +        assert_eq!(target(false, false, false, false, true, false), Size::Slim);
@@ -875,45 +829,41 @@ index 0000000..6613035
 +        assert!(b.iter().all(|r| r.left >= 0 && r.right <= w && r.top >= 0 && r.bottom <= h));
 +    }
 +}
-diff --git a/plugins/topbar/src/island.rs b/plugins/topbar/src/island.rs
-index a21f43d..96338a0 100644
---- a/plugins/topbar/src/island.rs
-+++ b/plugins/topbar/src/island.rs
-@@ -311,7 +311,14 @@ fn pos_now(m: &crate::quick::Media) -> i64 {
- }
+diff --git a/plugins/topbar/src/island/feed.rs b/plugins/topbar/src/island/feed.rs
+index a8ae539c1817e1d61139d850c5e50ed5d284ba92..82a7106dc102bb46ce85c70aefe2e2053ddb096b 100644
+--- a/plugins/topbar/src/island/feed.rs
++++ b/plugins/topbar/src/island/feed.rs
+@@ -4,6 +4,7 @@ use super::*;
  
  /// Creates the window once (on the bar's thread) and shows or hides it for the setting. Safe to call any time.
+ pub(crate) unsafe fn update() {
++    if crate::custom_island::personal::prefs().enabled { return crate::custom_island::update(); }
+     if !on() {
+         ST.with_borrow_mut(|s| (s.pinned, s.hover) = (false, false));
+         agent::CAN_SHOW.store(false, Relaxed);
+diff --git a/plugins/topbar/src/island/mod.rs b/plugins/topbar/src/island/mod.rs
+index db08b3657e6ba79ec0ee1f3be1964f184c5dab2e..a92e6822310fc9c00026ddd2025c18458cb83a9e 100644
+--- a/plugins/topbar/src/island/mod.rs
++++ b/plugins/topbar/src/island/mod.rs
+@@ -27,7 +27,14 @@ mod wnd;
+ 
+ use draw::*;
+ pub(crate) use feed::{keys, note, remind, update};
+-use feed::{covered, poll_media, vol_glyph};
++use feed::{covered, vol_glyph};
++
++/// Creates the window once (on the bar's thread) and shows or hides it for the setting. Safe to call any time.
 +pub(crate) use crate::custom_island::personal;
 +
 +pub(crate) fn poll_media() {
-+    if personal::prefs().enabled { crate::custom_island::poll_media(); } else { poll_stock_media(); }
++    if personal::prefs().enabled { crate::custom_island::poll_media(); } else { feed::poll_media(); }
 +}
-+
- pub(crate) unsafe fn update() {
-+    if personal::prefs().enabled { return crate::custom_island::update(); }
-     if ST.with_borrow(|s| s.hwnd.is_null()) {
-         if !on() {
-             return; // nothing to make until it is switched on
-@@ -346,7 +353,7 @@ pub(crate) unsafe fn update() {
- }
- 
- /// Reads the media session on a worker thread (WinRT calls wait); one at a time.
--fn poll_media() {
-+fn poll_stock_media() {
-     if POLLING.swap(true, Relaxed) {
-         return;
-     }
-@@ -1200,6 +1207,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
- 
- /// Wakes the island for a change it should show at once (fullscreen came or went); does nothing while it is off.
- pub(crate) unsafe fn wake() {
-+    if personal::prefs().enabled { return crate::custom_island::wake(); }
-     let h = ST.with_borrow(|s| s.hwnd);
-     if !h.is_null() {
-         retop(h);
+ use gfx::*;
+ use layout::*;
+ pub(crate) use layout::{alerting, alerts_enabled, hud_on, preview_size, SIZES};
 diff --git a/plugins/topbar/src/island/personal/glass.rs b/plugins/topbar/src/island/personal/glass.rs
 new file mode 100644
-index 0000000..8593b9b
+index 0000000000000000000000000000000000000000..8593b9b394ffef7c1586626aa0d75e9e7d07f0b5
 --- /dev/null
 +++ b/plugins/topbar/src/island/personal/glass.rs
 @@ -0,0 +1,70 @@
@@ -989,7 +939,7 @@ index 0000000..8593b9b
 +}
 diff --git a/plugins/topbar/src/island/personal/lyrics.rs b/plugins/topbar/src/island/personal/lyrics.rs
 new file mode 100644
-index 0000000..f697a7f
+index 0000000000000000000000000000000000000000..f697a7f21f18f0f7ea03527bc21670fa4acd14d6
 --- /dev/null
 +++ b/plugins/topbar/src/island/personal/lyrics.rs
 @@ -0,0 +1,280 @@
@@ -1275,7 +1225,7 @@ index 0000000..f697a7f
 +}
 diff --git a/plugins/topbar/src/island/personal/mod.rs b/plugins/topbar/src/island/personal/mod.rs
 new file mode 100644
-index 0000000..bd5795a
+index 0000000000000000000000000000000000000000..bd5795a812d4531a112389b7eeb88fef6f2997ed
 --- /dev/null
 +++ b/plugins/topbar/src/island/personal/mod.rs
 @@ -0,0 +1,200 @@
@@ -1481,7 +1431,7 @@ index 0000000..bd5795a
 +}
 diff --git a/plugins/topbar/src/island/personal/motion.rs b/plugins/topbar/src/island/personal/motion.rs
 new file mode 100644
-index 0000000..8ed3194
+index 0000000000000000000000000000000000000000..8ed3194d1154987d8b1dd32eb4190b692d686ba9
 --- /dev/null
 +++ b/plugins/topbar/src/island/personal/motion.rs
 @@ -0,0 +1,138 @@
@@ -1625,10 +1575,10 @@ index 0000000..8ed3194
 +}
 diff --git a/plugins/topbar/src/island/personal/netease.rs b/plugins/topbar/src/island/personal/netease.rs
 new file mode 100644
-index 0000000..01ca53e
+index 0000000000000000000000000000000000000000..69de8afcc0a35a77a665b09465f064de58ddb36a
 --- /dev/null
 +++ b/plugins/topbar/src/island/personal/netease.rs
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,178 @@
 +//! Fallback for the Windows NetEase client without an SMTC session.
 +//! Only read the latest playback row, and only for a matching player window.
 +use super::*;
@@ -1744,9 +1694,6 @@ index 0000000..01ca53e
 +            active(&path)?,
 +        )
 +    };
-+    if !playing && last.is_none() {
-+        return None;
-+    }
 +    let (start, v) = latest()?;
 +    let title = v["name"].as_str()?;
 +    let artist = v["artists"]
@@ -1764,21 +1711,39 @@ index 0000000..01ca53e
 +        .ok()?
 +        .as_millis() as u64;
 +    let key = key_of((start, title, &artist));
-+    let position = match last.as_ref() {
-+        Some((k, t, was)) if *k == key => t.position(*was),
-+        _ if playing && utc.saturating_sub(start) < total => utc.saturating_sub(start),
-+        _ => return None,
-+    };
-+    let track = Track {
-+        source: Source::Netease,
-+        position,
-+        total,
-+        tick: now(),
-+        stale: false,
-+    };
++    let previous = last.as_ref().filter(|(k, _, _)| *k == key)
++        .map(|(_, t, was)| (t, *was));
++    let track = timeline(previous, playing, utc.saturating_sub(start), total, now());
 +    *last = Some((key, track.clone(), playing));
 +    Some((title.to_owned(), artist, track, playing))
 +}
++
++// A paused client may predate the Dock process. Its caption still identifies
++// the player, but wall-clock age cannot recover a paused or repeated song.
++// A zero total suppresses both the progress bar and timed lyrics.
++fn timeline(previous: Option<(&Track, bool)>, playing: bool, age: u64, total: u64, tick: u64) -> Track {
++    let (position, total) = match previous {
++        Some((t, was)) => (t.position(was), t.total),
++        None if playing && age < total => (age, total),
++        None => (0, 0),
++    };
++    Track { source: Source::Netease, position, total, tick, stale: false }
++}
++
++#[test]
++fn island_player_restarts_without_a_reliable_clock() {
++    for (playing, age) in [(false, 700), (true, 676000)] {
++        let t = timeline(None, playing, age, 313000, 0);
++        assert_eq!((t.source, t.stale, t.total), (Source::Netease, false, 0));
++        let resumed = timeline(Some((&t, false)), true, age + 100, 0, 0);
++        assert_eq!(resumed.total, 0);
++    }
++    let fresh = timeline(None, true, 1200, 313000, 0);
++    assert_eq!((fresh.total, fresh.position), (313000, 1200));
++    let paused = timeline(Some((&fresh, false)), false, 700000, 313000, 0);
++    assert_eq!((paused.total, paused.position), (313000, 1200));
++}
++
 +#[test]
 +#[ignore]
 +fn live_snapshot() {
@@ -1794,10 +1759,10 @@ index 0000000..01ca53e
 +}
 diff --git a/plugins/topbar/src/island/personal/player.rs b/plugins/topbar/src/island/personal/player.rs
 new file mode 100644
-index 0000000..768978e
+index 0000000000000000000000000000000000000000..515b0addc08826a9c91cc5b704d2d178564a824a
 --- /dev/null
 +++ b/plugins/topbar/src/island/personal/player.rs
-@@ -0,0 +1,279 @@
+@@ -0,0 +1,271 @@
 +use super::*;
 +
 +unsafe fn badge(dc: HDC, m: &Media, x: i32, y: i32, d: i32, _fonts: &Fonts, accent: u32) {
@@ -1902,7 +1867,7 @@ index 0000000..768978e
 +            line.as_ref().map_or(title, |l| l.text.as_str()),
 +            RECT {
 +                left: sc(39),
-+                right: w - sc(39),
++                right: w - sc(99),
 +                top: 0,
 +                bottom: h,
 +            },
@@ -1911,11 +1876,15 @@ index 0000000..768978e
 +            line.as_ref(),
 +            phase,
 +        );
-+        motion::wave(dc, w - sc(31), mid, phase, accent, m.playing);
++        motion::wave(dc, w - sc(91), mid, phase, accent, m.playing);
++        let edge = w - sc(62);
++        round_fill(dc, RECT{left:edge,top:mid-sc(7),right:edge+sc(1).max(1),bottom:mid+sc(7)},mix(ink,pal().bg,0.75),1.);
++        SelectObject(dc, fonts.small);
++        text(dc, &clock_texts().0, RECT{left:edge+sc(3),top:0,right:w-sc(9),bottom:h},ink,DT_CENTER);
 +    } else {
 +        let shift = sc(8) - ((1. - progress) * sc(8) as f32) as i32;
 +        // Balance visible ink, not the empty box formerly occupied by a 40-DIP control.
-+        let label_only = m.session.is_none();
++        let label_only = !crate::music_target::supports(m);
 +        let top = sc(if label_only { 7 } else { 10 }) + shift;
 +        let (line_y, rail_y) = if label_only { (75, 101) } else { (70, 86) };
 +        badge(dc, m, sc(21), top, sc(36), fonts, accent);
@@ -1925,7 +1894,7 @@ index 0000000..768978e
 +            title,
 +            RECT {
 +                left: sc(68),
-+                right: w - sc(55),
++                right: w - sc(96),
 +                top: top - sc(2),
 +                bottom: top + sc(19),
 +            },
@@ -1938,7 +1907,7 @@ index 0000000..768978e
 +            &m.artist,
 +            RECT {
 +                left: sc(68),
-+                right: w - sc(55),
++                right: w - sc(96),
 +                top: top + sc(19),
 +                bottom: top + sc(37),
 +            },
@@ -1946,8 +1915,9 @@ index 0000000..768978e
 +            DT_LEFT,
 +        );
 +        if m.playing {
-+            motion::wave(dc, w - sc(41), top + sc(18), phase, accent, true)
++            motion::wave(dc, w - sc(88), top + sc(18), phase, accent, true)
 +        }
++        text(dc,&clock_texts().0,RECT{left:w-sc(65),top,right:w-sc(15),bottom:top+sc(36)},ink,DT_CENTER);
 +        let pos = track.position(m.playing);
 +        if let Some(lyric) = line {
 +            SelectObject(dc, fonts.semi);
@@ -2024,20 +1994,7 @@ index 0000000..768978e
 +                    DT_RIGHT,
 +                );
 +            }
-+            if m.session.is_none() {
-+                text(
-+                    dc,
-+                    "网易云音乐",
-+                    RECT {
-+                        left: sc(80),
-+                        right: w - sc(80),
-+                        top: cy - sc(11),
-+                        bottom: cy + sc(11),
-+                    },
-+                    dim,
-+                    DT_CENTER,
-+                );
-+            } else {
++            if !label_only {
 +                SelectObject(dc, fonts.glyph);
 +                for (i, r) in media_buttons(w, h).into_iter().enumerate() {
 +                    let hovered = hot == i as i32;
@@ -2077,20 +2034,146 @@ index 0000000..768978e
 +        }
 +    }
 +}
-diff --git a/plugins/topbar/src/quick.rs b/plugins/topbar/src/quick.rs
-index dba4aeb..822c3c4 100644
---- a/plugins/topbar/src/quick.rs
-+++ b/plugins/topbar/src/quick.rs
-@@ -41,7 +41,7 @@ pub fn refresh() {
-         BT.store(if bt.is_empty() { -1 } else { bt.iter().any(|r| on(r)) as i8 }, Relaxed);
-         AIR.store(if rs.is_empty() { -1 } else { rs.iter().all(|r| !on(r)) as i8 }, Relaxed);
-         read_hotspot();
--        read_media();
+diff --git a/plugins/topbar/src/island/wnd.rs b/plugins/topbar/src/island/wnd.rs
+index ba5d7f3e9a8a66542c78e35bb897513872303c4f..90b3c3ded879038f2d5ffeb0ab8d5953692a69c5 100644
+--- a/plugins/topbar/src/island/wnd.rs
++++ b/plugins/topbar/src/island/wnd.rs
+@@ -283,6 +283,7 @@ pub(super) unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPA
+ 
+ /// Wakes the island for a change it should show at once (fullscreen came or went); does nothing while it is off.
+ pub(crate) unsafe fn wake() {
++    if crate::custom_island::personal::prefs().enabled { return crate::custom_island::wake(); }
+     let h = ST.with_borrow(|s| s.hwnd);
+     if !h.is_null() {
+         retop(h);
+diff --git a/plugins/topbar/src/music_target.rs b/plugins/topbar/src/music_target.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a01b8a54afbf612712bf5935440aac8aeb9be24
+--- /dev/null
++++ b/plugins/topbar/src/music_target.rs
+@@ -0,0 +1,117 @@
++//! Keep transport bound to the session on the frame that was presented.
++//! No new session lookup on click and no generic shell media messages.
++use super::*;
++use crate::island::personal::Source;
++use windows::Media::Control::GlobalSystemMediaTransportControlsSession as Session;
++
++fn allowed(source: Source, verified: &str) -> bool {
++    match source {
++        Source::Netease => verified.lines().any(|s| s.trim() == "netease"),
++        Source::Qq => verified.lines().any(|s| s.trim() == "qqmusic"),
++        Source::Other => false,
++    }
++}
++
++fn verified(source: Source) -> bool {
++    static PROFILE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    allowed(
++        source,
++        PROFILE.get_or_init(|| {
++            std::fs::read_to_string(appdata_file("topbar-verified-players.txt")).unwrap_or_default()
++        }),
++    )
++}
++
++#[derive(Clone)]
++struct Binding {
++    player: Session,
++    source: Source,
++    playing: bool,
++}
++
++thread_local! {
++    static FRAME:RefCell<Option<Binding>>=const { RefCell::new(None) };
++}
++
++fn usable(source: Source, actual: Source, session: bool, verified: bool) -> bool {
++    source != Source::Other && source == actual && session && verified
++}
++
++pub(super) fn supports(m: &quick::Media) -> bool {
++    usable(
++        m.track.source,
++        Source::identify(&m.app_id),
++        m.session.is_some(),
++        verified(m.track.source),
++    )
++}
++
++pub(super) fn present(m: Option<&quick::Media>) {
++    FRAME.replace(m.filter(|m| supports(m)).and_then(|m| {
++        Some(Binding {
++            player: m.session.clone()?,
++            source: m.track.source,
++            playing: m.playing,
++        })
++    }));
++}
++
++pub(super) fn available() -> bool {
++    FRAME.with_borrow(Option::is_some)
++}
++
++pub(super) fn press(i: usize) {
++    if let Some(target) = FRAME.with_borrow(Clone::clone) {
++        send(target, i);
++    }
++}
++
++fn send(target: Binding, i: usize) {
++    std::thread::spawn(move || {
++        unsafe {
++            let _ = windows::Win32::System::Com::CoInitializeEx(
++                None,
++                windows::Win32::System::Com::COINIT_MULTITHREADED,
++            );
++        }
++        let Binding {
++            player,
++            source,
++            playing,
++        } = target;
++        if !player
++            .SourceAppUserModelId()
++            .is_ok_and(|s| Source::identify(&s.to_string()) == source)
++        {
++            return;
++        }
++        let _ = match i {
++            0 => player.TrySkipPreviousAsync().and_then(|v| v.join()),
++            1 if playing => player.TryPauseAsync().and_then(|v| v.join()),
++            1 => player.TryPlayAsync().and_then(|v| v.join()),
++            2 => player.TrySkipNextAsync().and_then(|v| v.join()),
++            _ => return,
++        };
++        std::thread::sleep(std::time::Duration::from_millis(350));
 +        crate::island::poll_media();
-         if !VPN_BUSY.load(Relaxed) {
-             read_vpn();
-         }
-@@ -382,7 +382,8 @@ fn set_windows_night_light(on: bool) -> bool {
++    });
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn never_control_video_or_unverified_client() {
++        use Source::*;
++        assert!(!allowed(Other, "netease\nqqmusic"));
++        assert!(!allowed(Qq, "netease"));
++        assert!(allowed(Netease, "netease"));
++        assert!(!usable(Netease, Other, true, true));
++        assert!(!usable(Netease, Netease, false, true));
++        assert!(!usable(Netease, Netease, true, false));
++        assert!(usable(Netease, Netease, true, true));
++        assert!(!usable(Other, Other, true, true));
++        present(None);
++        assert!(!available());
++    }
++}
+diff --git a/plugins/topbar/src/quick/media.rs b/plugins/topbar/src/quick/media.rs
+index d79556950ab4baba206de06746e53afcac23d41f..7d743fec4f55ed27169fcab683e8c08551ba1262 100644
+--- a/plugins/topbar/src/quick/media.rs
++++ b/plugins/topbar/src/quick/media.rs
+@@ -2,7 +2,8 @@
  
  #[derive(Clone, Default)]
  pub struct Media {
@@ -2100,7 +2183,7 @@ index dba4aeb..822c3c4 100644
      pub title: String,
      pub artist: String,
      pub playing: bool,
-@@ -428,6 +429,13 @@ pub(crate) fn preferred_session(manager: &Manager) -> Option<Session> {
+@@ -48,6 +49,19 @@ pub(crate) fn preferred_session(manager: &Manager) -> Option<Session> {
      use windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status;
      let sessions = manager.GetSessions().ok();
      let all = sessions.iter().flat_map(|list| (0..list.Size().unwrap_or(0)).filter_map(|i| list.GetAt(i).ok()));
@@ -2110,11 +2193,17 @@ index dba4aeb..822c3c4 100644
 +            s.GetPlaybackInfo().and_then(|i|i.PlaybackStatus()).is_ok_and(|v|v==Status::Playing)
 +                && s.SourceAppUserModelId().is_ok_and(|id|Source::identify(&id.to_string())!=Source::Other)
 +        }) {return Some(native);}
++        // A paused native music player still owns its controls when
++        // Windows considers an unrelated video to be the current session.
++        if let Some(saved)=all.clone().find(|s| {
++            s.GetPlaybackInfo().and_then(|p|p.PlaybackStatus()).is_ok_and(|v|v==Status::Paused)
++                && s.SourceAppUserModelId().is_ok_and(|id|Source::identify(&id.to_string())==Source::Netease)
++        }) {return Some(saved);}
 +    }
      choose(manager.GetCurrentSession().ok(), displayed_session(), all, |s| {
          s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|v| v == Status::Playing)
      })
-@@ -453,8 +461,12 @@ fn session() -> Option<Session> {
+@@ -73,8 +87,12 @@ fn session() -> Option<Session> {
  }
  
  pub(crate) fn read_media() {
@@ -2128,7 +2217,7 @@ index dba4aeb..822c3c4 100644
          let p = s.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
          let playing = s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|st| st == S::Playing);
          let at = wall_ms();
-@@ -475,8 +487,15 @@ pub(crate) fn read_media() {
+@@ -95,8 +113,27 @@ pub(crate) fn read_media() {
              })
              .unwrap_or((0, 0));
          let app_id = s.SourceAppUserModelId().map(|a| a.to_string()).unwrap_or_default();
@@ -2137,15 +2226,27 @@ index dba4aeb..822c3c4 100644
      });
 +    use crate::island::personal::{prefs,Source,netease};
 +    let mut m=m;
-+    if prefs().enabled && !m.as_ref().is_some_and(|x| x.playing && x.track.source!=Source::Other)
-+        && let Some((title,artist,track,playing))=netease::snapshot()
-+        && (playing || !m.as_ref().is_some_and(|x| x.playing || x.track.source!=Source::Other)) {
-+        m=Some(Media{app_id: String::new(), pos: 0, len: 0, at: wall_ms(), session:None,title,artist,track,playing});
++    if prefs().enabled {
++        match m.as_mut() {
++            // Some versions publish a usable transport but no timeline.
++            // Keep the session. Supplement only a matching song's clock.
++            Some(native) if native.track.source==Source::Netease => {
++                if native.track.total==0
++                    && let Some((title,_,clock,_))=netease::snapshot()
++                    && title.trim()==native.title.trim() {
++                    native.track=clock;
++                }
++            }
++            Some(native) if native.track.source==Source::Qq => {}
++            _ => if let Some((title,artist,track,playing))=netease::snapshot() {
++                m=Some(Media{app_id: String::new(), pos: 0, len: 0, at: wall_ms(), session:None,title,artist,track,playing});
++            }
++        }
 +    }
      *MEDIA.lock().unwrap() = m;
  }
  
-@@ -502,6 +521,7 @@ pub(crate) fn media_matches_app(app_id: &str, exe_path: &str, win_aumid: &str) -
+@@ -122,6 +159,7 @@ pub(crate) fn media_matches_app(app_id: &str, exe_path: &str, win_aumid: &str) -
  
  /// 0 previous, 1 play / pause, 2 next, 3 stop, 4 play, 5 pause.
  pub fn media(cmd: u8) {
@@ -2153,7 +2254,7 @@ index dba4aeb..822c3c4 100644
      if let Some(m) = MEDIA.lock().unwrap().as_mut() {
          match cmd {
              1 => m.playing = !m.playing, // the button follows the click at once
-@@ -524,7 +544,7 @@ pub fn media(cmd: u8) {
+@@ -144,7 +182,7 @@ pub fn media(cmd: u8) {
              };
              std::thread::sleep(std::time::Duration::from_millis(300)); // the player needs a moment to report the new track
          }
@@ -2162,7 +2263,7 @@ index dba4aeb..822c3c4 100644
      });
  }
  
-@@ -542,7 +562,7 @@ pub fn seek(part: f32) {
+@@ -162,7 +200,7 @@ pub fn seek(part: f32) {
              let _ = s.TryChangePlaybackPositionAsync(start + (len as f64 * part as f64) as i64 * 10_000).and_then(|a| a.join());
              std::thread::sleep(std::time::Duration::from_millis(300));
          }
@@ -2171,3 +2272,29 @@ index dba4aeb..822c3c4 100644
      });
  }
  
+diff --git a/plugins/topbar/src/quick/mod.rs b/plugins/topbar/src/quick/mod.rs
+index f22e8c2ac04323e00c4f1a13d5bc8a1f56619327..9da966ed8064ecf37e447ac448100dd324ff5cd2 100644
+--- a/plugins/topbar/src/quick/mod.rs
++++ b/plugins/topbar/src/quick/mod.rs
+@@ -39,7 +39,7 @@ pub use radios::{refresh, take_radio_denied, wifi_radio, bluetooth, airplane, ha
+ pub use system::{energy_saver, set_energy_saver, sticky_keys, filter_keys, set_keys, running, accessibility_on, hotspot, set_hotspot};
+ pub use night_light::{NIGHT_STEPS, night_strengths, night_kelvin, set_night_kelvin, night_light, set_night_light};
+ pub use media::{Media, wall_ms, MEDIA, media, seek};
+-pub(crate) use media::{preferred_session, read_media, media_matches_app};
++pub(crate) use media::{preferred_session, read_media, read_selected, media_matches_app};
+ pub(crate) use hdr::{hdr_key, hdr_notice};
+ pub use vpn::{vpn_app, vpn_left_open, quit_vpn, vpn, has_vpn, vpn_connecting, toggle_vpn};
+ #[cfg(test)]
+diff --git a/plugins/topbar/src/quick/radios.rs b/plugins/topbar/src/quick/radios.rs
+index d82781e301021f1dd130054aff49470e50433e6e..1dec1ad1a5c7c4c4f2d10b8fb13e57175a4b3236 100644
+--- a/plugins/topbar/src/quick/radios.rs
++++ b/plugins/topbar/src/quick/radios.rs
+@@ -31,7 +31,7 @@ pub fn refresh() {
+         BT.store(if bt.is_empty() { -1 } else { bt.iter().any(|r| on(r)) as i8 }, Relaxed);
+         AIR.store(if rs.is_empty() { -1 } else { rs.iter().all(|r| !on(r)) as i8 }, Relaxed);
+         read_hotspot();
+-        read_media();
++        crate::island::poll_media();
+         if !VPN_BUSY.load(Relaxed) {
+             read_vpn();
+         }

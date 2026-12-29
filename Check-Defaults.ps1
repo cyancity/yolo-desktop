@@ -40,7 +40,7 @@ function Read-Setting([string]$Path,[string]$Name,[bool]$Installed){
    }
    $text=$json|ConvertTo-Json -Depth 10 -Compress
   }
-  'Bar/topbar-pin-order.txt' {if(($text -split "`n") -match '^(?![^()\\/:]+\.lnk$)'){throw 'Review pinned app names'}}
+  'Bar/topbar-pin-order.txt' {if(($text -split "`n") -match '^(?!(?:[^()\\/:]+|ego \(lite\))\.lnk$)'){throw 'Review pinned app names'}}
   'Bar/topbar-tray.txt' {if(($text -split "`n") -match '^(?![^()\\/:]+\.exe$)'){throw 'Review tray names'}}
  }
  return $text

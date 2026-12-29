@@ -1,7 +1,6 @@
-deskfold.exe
+yolo-panel-desktop.exe
 magpie-windows-amd64.exe
 busy magpie.exe
-yolo-panel-desktop.exe
 claude-guard.exe
 codex.exe
 deepseek harness.exe

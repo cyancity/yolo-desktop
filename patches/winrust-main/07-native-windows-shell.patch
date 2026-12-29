@@ -1,0 +1,634 @@
+diff --git a/plugins/topbar/src/activate/launch.rs b/plugins/topbar/src/activate/launch.rs
+index 5c5720ea41225e9a302dd7a0810491c6910f87f1..9669e6ba418d5f6d67082368eab12fd6562b8daf 100644
+--- a/plugins/topbar/src/activate/launch.rs
++++ b/plugins/topbar/src/activate/launch.rs
+@@ -139,7 +139,8 @@ pub(crate) unsafe fn open(path: &[u16]) {
+         bump(&p);
+     }
+     if p.to_lowercase().starts_with("ms-settings:") {
+-        return winrust_common::settings::open(&p); // needs Explorer as shell: it is started for the time Settings is open
++        let _ = winrust_common::launch::program(&p);
++        return;
+     }
+     if let Some(exe) = file_manager::replacement() && let Some(target) = file_manager::target(&p, &exe) {
+         target.launch(&exe, false);
+diff --git a/plugins/topbar/src/bar_click.rs b/plugins/topbar/src/bar_click.rs
+index 2d37aded69819c6b4e2cda225413494bfbd90938..05954f3bf8a8f36b962691b0a6ca6f3e736dbf8e 100644
+--- a/plugins/topbar/src/bar_click.rs
++++ b/plugins/topbar/src/bar_click.rs
+@@ -3,10 +3,77 @@
+ 
+ use super::*;
+ 
++
++
++#[derive(Debug, Eq, PartialEq)]
++pub(crate) enum NativePanel { Start, PowerUser, Quick, Mixer, Bluetooth, Notifications, Time, Network, Power, Search, Language }
++
++pub(crate) fn native_panel(h: i32, left: bool, mid: bool) -> Option<NativePanel> {
++    use NativePanel::*;
++    match h {
++        0 if left => Some(Start),
++        0 => Some(PowerUser),
++        DEV_I if !left => Some(Bluetooth),
++        DEV_I => Some(Quick),
++        VOL_I if mid => Some(Bluetooth),
++        VOL_I if !left => Some(Mixer),
++        WIFI_I if !left => Some(Network),
++        BAT_I if !left => Some(Power),
++        VOL_I | WIFI_I | BAT_I => Some(Quick),
++        CLOCK if left => Some(Notifications),
++        CLOCK => Some(Time),
++        SEARCH if left => Some(Search),
++        LANG if left => Some(Language),
++        _ => None,
++    }
++}
++
++#[test]
++fn native_panel_routes() {
++    use NativePanel::*;
++    assert_eq!(native_panel(0,true,false),Some(Start));
++    assert_eq!(native_panel(0,false,false),Some(PowerUser));
++    assert_eq!(native_panel(DEV_I,false,false),Some(Bluetooth));
++    assert_eq!(native_panel(DEV_I,true,false),Some(Quick));
++    assert_eq!(native_panel(VOL_I,true,false),Some(Quick));
++    assert_eq!(native_panel(VOL_I,false,false),Some(Mixer));
++    assert_eq!(native_panel(VOL_I,false,true),Some(Bluetooth));
++    assert_eq!(native_panel(WIFI_I,false,false),Some(Network));
++    assert_eq!(native_panel(CLOCK,true,false),Some(Notifications));
++    assert_eq!(native_panel(LANG,true,false),Some(Language));
++    assert_eq!(native_panel(TAPP,true,false),None);
++    assert_eq!(native_panel(DOUBAO_IME,true,false),None);
++}
++
++/// Use Windows quick settings and Settings pages for hardware controls.
++unsafe fn native_system_panel(uri: &str, left: bool) {
++    if left {
++        keys(&[VK_LWIN, 0x41]);
++    } else {
++        open(&wide(uri));
++    }
++}
++
+ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
++    if h <= 0 || !left || mid { clear_toggle(); }
++    if left { dock_wake::cancel(); }
+     liquid::note(&format!("click {h} left {left}"));
+-    if h <= 0 || !left || mid {
+-        clear_toggle();
++    if let Some(panel) = native_panel(h, left, mid) {
++        use NativePanel::*;
++        match panel {
++            Start => keys(&[VK_CONTROL,VK_ESCAPE]),
++            PowerUser => keys(&[VK_LWIN,0x58]),
++            Quick => keys(&[VK_LWIN, 0x41]),
++            Mixer => open(&wide("ms-settings:sound")),
++            Bluetooth => open(&wide("ms-settings:bluetooth")),
++            Network => open(&wide("ms-settings:network-wifi")),
++            Power => open(&wide("ms-settings:powersleep")),
++            Notifications => keys(&[VK_LWIN, 0x4E]),
++            Time => open(&wide("ms-settings:dateandtime")),
++            Search => keys(&[VK_LWIN, 0x53]),
++            Language => keys(&[VK_LWIN, VK_SPACE]),
++        }
++        return;
+     }
+     match h {
+         // the wide pill is a search field itself: typing goes into it, the results open over it (#228)
+@@ -42,34 +109,22 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
+         TASKVIEW if !left && !mid && !find_other("Shell_TrayWnd").is_null() => desktops_menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), TASKVIEW)),
+         TASKVIEW if left => toggle_task_grid(),
+         // left: the language picker; right: straight to the next one (Win+Space is explorer's, gone under rs-shell)
++        DRAWER => menubar::drawer_click(left),
++        favorites::FIRST..=favorites::LAST => favorites::click(h, left),
++        POCKET => menubar::toggle(),
++        DOUBAO_IME => { let _ = i18n::launch::program(DOUBAO_SETTINGS); }
+         LANG if left => lang_menu(BAR.load(Relaxed) as HWND),
+         LANG => next_lang(BAR.load(Relaxed) as HWND, false),
+-        WIFI_I if left => if let Some(k) = tray_click_kind(WIFI_I, opt(Opt::ClassicFlyouts) != 0) { fly::toggle_click(k); },
+-        WIFI_I => match net_right_click(quick::has_wifi()) {
+-            NetRightClick::WifiFlyout => fly::toggle_click(fly::Kind::Wifi),
+-            NetRightClick::SettingsMenu => {
+-                // right click with no wireless adapter: only Network settings (like Windows 11's Ethernet icon)
+-                let items = vec![
+-                    fly::MItem::new(t!("Параметры сети", "Network settings", ar: "إعدادات الشبكة", ja: "ネットワーク設定", pt: "Configurações de rede", zh: "网络设置", es: "Configuración de red", de: "Netzwerkeinstellungen", fr: "Paramètres réseau", tr: "Ağ ayarları", tw: "網路設定", uk: "Параметри мережі")),
+-                ];
+-                fly::menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), WIFI_I), None, items, |_| {
+-                    open(&wide("ms-settings:network"));
+-                });
+-            }
+-        },
+-        VOL_I if !left => {
+-            fly::close_now();
+-            if mid {
+-                fly::output_menu(false);
+-            } else {
+-                fly::speaker_menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), VOL_I));
+-            }
+-        }
+-        DEV_I if !left => fly::toggle_click(fly::Kind::Bt),
+-        VOL_I | BAT_I | DEV_I => if let Some(k) = tray_click_kind(h, opt(Opt::ClassicFlyouts) != 0) { fly::toggle_click(k); },
++        WIFI_I => native_system_panel("ms-settings:network-wifi", left),
++        VOL_I => native_system_panel("ms-settings:sound", left),
++        BAT_I => native_system_panel("ms-settings:powersleep", left),
++        DEV_I => native_system_panel("ms-settings:bluetooth", left),
+         CLOCK | BELL if left => fly::toggle_click(fly::Kind::Cal), // the notifications are under the calendar
+         CLOCK => clock_menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), CLOCK)), // right click: date and time and notifications (#126)
+-        SHOWDESK if left => winrust_common::desktop::toggle(),
++        SHOWDESK if left => {
++            winrust_common::desktop::toggle();
++            dock_scene::changed(BAR.load(Relaxed) as HWND);
++        }
+         POW_R | POW_S | POW_H if left => power_click(h),
+         POW_R => restart_menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), POW_R)),
+         KEYB if left => fly::touch_keyboard(),
+@@ -94,7 +149,7 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
+                 if left {
+                     fly_toggle();
+                 } else if !mid {
+-                    choose_shown(); // right-click / two-finger tap: manage which icons stay on the bar
++                    fly_toggle(); // the ellipsis opens the complete tray list directly
+                 }
+             } else if mid || (left && GetAsyncKeyState(VK_CONTROL as i32) < 0) {
+                 if let Some(k) = bar_idx().get(slot - 1).and_then(|&i| TAPPS.with_borrow(|t| t.get(i).map(|x| x.key.clone()))) {
+@@ -106,8 +161,6 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
+                 ti.into_iter().for_each(|ti| tray_click(ti, left));
+             }
+         }
+-        0 if left => if !start_program::open_chosen() { fly::toggle_click(fly::Kind::Start) },
+-        0 => start_menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), 0)),
+         1.. => {
+             if mid && opt(Opt::MidNew) == 2 { return; }
+             if mid && opt(Opt::MidNew) == 1 {
+@@ -128,6 +181,7 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
+                         (p.file_manager, p.lnk.clone(), p.target.clone())
+                     }));
+                     if let Some((manager, lnk, target)) = launch {
++                        if let Some(p) = pin { dock_wake::launch(p); }
+                         if mac_dock() {
+                             // the Mac's launch bounce, until the app's window shows up
+                             if let Some(p) = pin {
+@@ -168,12 +222,8 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
+                     }
+                 }
+                 (Some(&w), true) => {
+-                    // like the Windows taskbar: the active app's button minimizes it, a minimized one restores, any other raises
+-                    let fg = GetForegroundWindow();
+-                    // the button's cached list can miss a window the app made or swapped while in front (#2211):
+-                    // when it does, ask whether the foreground window is still the button's app by identity
+-                    let active = wins.contains(&fg) || (!fg.is_null() && same_app_window(fg, w));
+-                    toggle_window(w, fg, active && IsIconic(fg) == 0);
++
++                    dock_wake::click(w);
+                 }
+                 _ => {}
+             }
+diff --git a/plugins/topbar/src/bar_proc.rs b/plugins/topbar/src/bar_proc.rs
+index 326ef9eab6172c81cb1d8b666199ff63bfedddd0..98d579ef20ffc87e5ccc3f753952411ed1ea7afa 100644
+--- a/plugins/topbar/src/bar_proc.rs
++++ b/plugins/topbar/src/bar_proc.rs
+@@ -5,6 +5,9 @@ use super::*;
+ 
+ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+     if msg == SNIP && matches!(wp, 0 | 1 | 3 | 6) { clip::hint::dismiss(); }
++    if msg == WM_THEMECHANGED || msg == WM_SYSCOLORCHANGE || (msg == WM_SETTINGCHANGE && wp == 0) {
++        dock_scene::changed(hwnd);
++    }
+     if matches!(msg, WM_LBUTTONDOWN | WM_LBUTTONUP) { drop_target::bar_press(msg == WM_LBUTTONDOWN); } // a held click of our own is no file drag
+     if msg == i18n::shortcuts::msg() {
+         i18n::shortcuts::reload(); // the shortcut settings changed: the keyboard hook reads the cached table
+@@ -28,6 +31,13 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
+             i18n::style::broadcast();
+         }
+     }
++    if msg == WM_NCHITTEST && dock() {
++        let mut r: RECT = zeroed();
++        GetWindowRect(hwnd, &mut r);
++        let x = (lp & 0xffff) as i16 as i32 - r.left;
++        let y = (lp >> 16) as i16 as i32 - r.top;
++        if !mac_dock() && !dock_glass::inside(x, y, r.right-r.left, r.bottom-r.top, shadow_pad()) { return -1; }
++    }
+     if (msg == WM_THEMECHANGED || (msg == WM_SETTINGCHANGE && wp == 0)) && i18n::style::refresh_windows_look() {
+         // A saved look can change the bar's shape and opacity too, not just its RGB palette.
+         if BAR.load(Relaxed) != 0 { relook(true); }
+@@ -108,8 +118,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
+             }
+         }
+         WIN_START => {
+-            // wp 1: the program chosen for Start did not start
+-            if wp == 1 || !start_program::open_chosen() { fly::toggle(fly::Kind::Start) }
++            keys(&[VK_CONTROL, VK_ESCAPE]);
+             dim::wake(hwnd);
+         }
+         ALT_TAB => { dim::wake(hwnd); alt_tab(wp == 1); }
+@@ -206,6 +215,8 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
+             barmon::apply();
+             apply_main_scale(s);
+             place(hwnd);
++            menubar::visibility(true);
++            island::wake();
+         }
+         WM_DISPLAYCHANGE => {
+             snapview::invalidate_monitors();
+@@ -219,12 +230,15 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
+                 second::clear_icons();
+             }
+             place(hwnd);
++            menubar::visibility(true);
++            island::wake();
+         }
+         // WM_DEVICECHANGE: DBT_DEVICEREMOVECOMPLETE / DBT_DEVICEREMOVEPENDING. Let the shell send NIM_DELETE first, then prune
+         // any leftover Safely Remove icon once the last removable device is confirmed gone.
+         0x0219 if wp == 0x8004 || wp == 0x8003 => { SetTimer(hwnd, EJECT_TIMER, 2000, None); }
+         // the wallpaper changed: the glass shows the new one (a moment later, once it is on screen)
+-        WM_SETTINGCHANGE if wp == 0x14 && mac_dock() => {
++        WM_SETTINGCHANGE if wp == 0x14 && (mac_dock() || dock_glass::enabled()) => {
++            dock_scene::changed(hwnd);
+             SetTimer(hwnd, 43, 700, None);
+         }
+         WM_SETTINGCHANGE if wp == SPI_SETWORKAREA as usize => {
+@@ -232,6 +246,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
+         }
+         WM_WTSSESSION_CHANGE => session_changed(hwnd, wp as u32),
+         WM_DESTROY => {
++            menubar::close();
+             snapview::stop();
+             tiler::close(); dim::shutdown(hwnd); outside_click::shutdown(); // the tiled windows go back where they were
+             liquid::stop(); shelf::release(); mac::release_unused();
+diff --git a/plugins/topbar/src/fly/menus.rs b/plugins/topbar/src/fly/menus.rs
+index 2dec4da2c3b0f2e56152339996b641a9db50d00d..1abcb2e19c8186821d223a47a3d63797e1ad1434 100644
+--- a/plugins/topbar/src/fly/menus.rs
++++ b/plugins/topbar/src/fly/menus.rs
+@@ -178,10 +178,10 @@ pub(crate) fn bar_menu_label(i: crate::barmenu::Item, op: u8) -> String {
+ pub(crate) fn available(i: crate::barmenu::Item) -> bool {
+     use crate::barmenu::Item as B;
+     match i {
+-        // Oxid's own settings (a program next to the bar), an item of the same menu on the macOS style
+-        B::Oxid => std::env::current_exe().ok().map(|p| p.with_file_name("oxid-settings.exe")).is_some_and(|p| p.exists()) && crate::mac(),
++        // Oxid's own settings (a program next to the bar), an item of the same menu on the macOS or Dock capsule style
++        B::Oxid => std::env::current_exe().ok().map(|p| p.with_file_name("oxid-settings.exe")).is_some_and(|p| p.exists()) && (crate::mac() || crate::dock_glass::selected()),
+         B::Purge => crate::purge_installed(),
+-        B::Opacity => !crate::mac(),
++        B::Opacity => !crate::mac() && !crate::dock_glass::enabled(),
+         B::QuickSettings => crate::opt(Opt::NoNet) != 0 && crate::opt(Opt::NoSound) != 0,
+         _ => true,
+     }
+@@ -194,7 +194,7 @@ fn bar_menu_hint(i: crate::barmenu::Item) -> &'static str {
+         B::QuickSettings => "Win+A",
+         B::WinSettings => "Win+I",
+         B::ShowDesktop => "Win+D",
+-        B::TaskMgr => "Ctrl+Shift+Esc",
++        B::TaskMgr => "",
+         _ => "",
+     }
+ }
+@@ -205,17 +205,48 @@ fn bar_menu_hint(i: crate::barmenu::Item) -> &'static str {
+ /// lock) are new rows of the same menu. The last arrangement offers its undo first, like Windows 10's menu does.
+ pub fn context_menu(x: i32) {
+     use crate::barmenu::Item as B;
++    #[derive(Clone, Copy)]
++    enum Entry {
++        Undo,
++        Standard(B),
++        ToggleOxid,
++        ToggleCapsuleGlass,
++    }
+     let op = i18n::style::bar_opacity();
+     let mut items: Vec<MItem> = Vec::new();
+-    let mut ids: Vec<Option<B>> = Vec::new();
++    let mut ids: Vec<Entry> = Vec::new();
+     if let Some(kind) = crate::arrange::undo_kind() {
+         items.push(MItem::new(match kind {
+             B::Cascade => tf!("Отменить «Окна каскадом»", "Undo Cascade windows", ar: "التراجع عن ترتيب النوافذ المتتالي", ja: "「重ねて表示」を元に戻す", pt: "Desfazer Janelas em cascata", zh: "撤销层叠窗口", es: "Deshacer Mostrar ventanas en cascada", de: "Fenster überlappen rückgängig machen", fr: "Annuler Fenêtres en cascade", tr: "Pencereleri basamakla geri al", tw: "復原層疊顯示視窗", uk: "Скасувати «Вікна каскадом»"),
+             B::Stacked => tf!("Отменить «Окна стопкой»", "Undo Show windows stacked", ar: "التراجع عن إظهار النوافذ مكدّسة", ja: "「上下に並べて表示」を元に戻す", pt: "Desfazer Mostrar janelas empilhadas", zh: "撤销堆叠显示窗口", es: "Deshacer Mostrar ventanas apiladas", de: "Fenster stapeln rückgängig machen", fr: "Annuler Afficher les fenêtres empilées", tr: "Pencereleri yığın yap geri al", tw: "復原堆疊顯示視窗", uk: "Скасувати «Вікна стосом»"),
+             _ => tf!("Отменить «Окна рядом»", "Undo Show windows side by side", ar: "التراجع عن إظهار النوافذ جنبًا إلى جنب", ja: "「横に並べて表示」を元に戻す", pt: "Desfazer Mostrar janelas lado a lado", zh: "撤销并排显示窗口", es: "Deshacer Mostrar ventanas en paralelo", de: "Fenster nebeneinander anzeigen rückgängig machen", fr: "Annuler Afficher les fenêtres côte à côte", tr: "Pencereleri yan yana göster geri al", tw: "復原並排顯示視窗", uk: "Скасувати «Вікна поруч»"),
+         }));
+-        ids.push(None);
++        ids.push(Entry::Undo);
+     }
++    let pair = crate::appdata_file("capsule-looks.txt");
++    let show_toggle_oxid = crate::mac() && pair.is_file() || !crate::mac() && i18n::style::following_windows();
++    let show_toggle_glass = crate::dock_glass::selected() && i18n::style::glass_cfg().liquid;
++    let mut added_custom = false;
++    let push_custom = |items: &mut Vec<MItem>, ids: &mut Vec<Entry>| {
++        if show_toggle_glass {
++            let label = if crate::dock_glass::enabled() {
++                t!("Выключить стекло", "Disable capsule glass", zh: "关闭胶囊折射")
++            } else {
++                t!("Включить стекло", "Enable capsule glass", zh: "开启胶囊折射")
++            };
++            items.push(MItem::new(label));
++            ids.push(Entry::ToggleCapsuleGlass);
++        }
++        if show_toggle_oxid {
++            let label = if crate::mac() {
++                t!("Вернуть капсулу", "Restore capsule", zh: "切回悬浮胶囊")
++            } else {
++                t!("Попробовать Oxid", "Try Oxid", zh: "切换到 Oxid 液态玻璃")
++            };
++            items.push(MItem::new(label));
++            ids.push(Entry::ToggleOxid);
++        }
++    };
+     for (i, sep) in crate::barmenu::shown(&crate::barmenu::order(), available) {
+         let mut it = MItem::new(bar_menu_label(i, op));
+         if matches!(i, B::Lock) {
+@@ -236,45 +267,73 @@ pub fn context_menu(x: i32) {
+             }
+         }
+         if matches!(i, B::CloseBar) {
++            if !added_custom {
++                push_custom(&mut items, &mut ids);
++                added_custom = true;
++            }
+             it = it.danger();
+         }
+         items.push(it);
+-        ids.push(Some(i));
++        ids.push(Entry::Standard(i));
++        if matches!(i, B::Oxid) && !added_custom {
++            push_custom(&mut items, &mut ids);
++            added_custom = true;
++        }
+     }
+     menu(x, None, items, move |i| unsafe {
+-        let choice = ids.get(i).copied().flatten();
+-        // The isolated preview can show the confirmation, but never perform a command.
+-        if PREVIEW.load(Relaxed) && choice != Some(B::CloseBar) { return; }
++        let choice = ids.get(i).copied();
++        if PREVIEW.load(Relaxed) && !matches!(choice,Some(Entry::Standard(B::CloseBar))) { return; }
+         match choice {
+-            None => crate::arrange::undo(), // the undo row at the top
+-            Some(B::Cascade) => crate::arrange::arrange(B::Cascade),
+-            Some(B::Stacked) => crate::arrange::arrange(B::Stacked),
+-            Some(B::SideBySide) => crate::arrange::arrange(B::SideBySide),
+-            Some(B::ShowDesktop) => winrust_common::desktop::toggle(),
+-            // with rtaskmgr-win32 installed this is our task manager; a full path because explorer.exe does not search PATH
+-            Some(B::TaskMgr) => open(&wide(&format!(r"{}\System32\taskmgr.exe", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())))),
+-            Some(B::Lock) => crate::arrange::set_locked(!crate::arrange::locked()),
+-            Some(B::BarSettings) => crate::open_bar_settings(),
+-            Some(B::QuickSettings) => crate::fly::toggle(crate::fly::Kind::Quick),
+-            Some(B::WinSettings) => open(&wide("ms-settings:")),
+-            Some(B::Personalization) => open(&wide("ms-settings:personalization")),
+-            Some(B::DiskCleaner) => open_cleaner(),
++            Some(Entry::Standard(B::QuickSettings)) => crate::keys(&[VK_LWIN,0x41]),
++            Some(Entry::Undo) => crate::arrange::undo(), // the undo row at the top
++            Some(Entry::ToggleCapsuleGlass) => crate::dock_glass::toggle(),
++            Some(Entry::ToggleOxid) => {
++                use i18n::style as st;
++                if crate::mac() {
++                    let Ok(text) = std::fs::read_to_string(&pair) else { return };
++                    let (Some(light), Some(dark)) = (text.lines().next(), text.lines().nth(1)) else { return };
++                    if st::set_windows_looks(&st::WindowsLooks { light: light.into(), dark: dark.into() }).is_err() { return; }
++                } else {
++                    let names = st::windows_looks();
++                    if std::fs::write(&pair, format!("{}\n{}\n", names.light, names.dark)).is_err() { return; }
++                    st::set_style(Style::Mac);
++                }
++                crate::settings::relook(true);
++            }
++            Some(Entry::Standard(B::Cascade)) => crate::arrange::arrange(B::Cascade),
++            Some(Entry::Standard(B::Stacked)) => crate::arrange::arrange(B::Stacked),
++            Some(Entry::Standard(B::SideBySide)) => crate::arrange::arrange(B::SideBySide),
++            Some(Entry::Standard(B::ShowDesktop)) => winrust_common::desktop::toggle(),
++            Some(Entry::Standard(B::TaskMgr)) => {
++                let bundled = std::env::current_exe().ok().map(|p| p.with_file_name("rtaskmgr-win32.exe"));
++                if let Some(exe) = bundled.filter(|p| p.is_file()) {
++                    let _ = i18n::launch::program(&exe.to_string_lossy());
++                } else {
++                    open(&wide(&i18n::launch::system_program("taskmgr.exe")));
++                }
++            }
++            Some(Entry::Standard(B::Lock)) => crate::arrange::set_locked(!crate::arrange::locked()),
++            Some(Entry::Standard(B::BarSettings)) => crate::open_bar_settings(),
++            Some(Entry::Standard(B::WinSettings)) => open(&wide("ms-settings:")),
++            Some(Entry::Standard(B::Personalization)) => open(&wide("ms-settings:personalization")),
++            Some(Entry::Standard(B::DiskCleaner)) => open_cleaner(),
+             // Explorer's tray icon is gone with its taskbar; this is the dialog behind it (#303)
+-            Some(B::Hardware) => _ = Command::new("rundll32.exe").args(["shell32.dll,Control_RunDLL", "hotplug.dll"]).spawn(),
+-            Some(B::Opacity) => {
++            Some(Entry::Standard(B::Hardware)) => _ = Command::new("rundll32.exe").args(["shell32.dll,Control_RunDLL", "hotplug.dll"]).spawn(),
++            Some(Entry::Standard(B::Opacity)) => {
+                 let steps = i18n::style::OPACITIES;
+                 let next = steps.iter().position(|&v| v == op).map_or(0, |k| (k + 1) % steps.len());
+                 i18n::style::set_bar_opacity(steps[next]);
+                 crate::settings::relook(false);
+             }
+-            Some(B::Oxid) => {
++            Some(Entry::Standard(B::Oxid)) => {
+                 let glass = std::env::current_exe().ok().map(|p| p.with_file_name("oxid-settings.exe")).filter(|p| p.exists());
+                 if let Some(exe) = glass.as_ref() {
+                     let _ = winrust_common::launch::executable_args(exe, &[]); // as the session user when the bar runs elevated
+                 }
+             }
+-            Some(B::Purge) => crate::open_purge(),
+-            Some(B::CloseBar) => crate::close_bar(), // quits the bar, brings the Windows taskbar back
++            Some(Entry::Standard(B::Purge)) => crate::open_purge(),
++            Some(Entry::Standard(B::CloseBar)) => crate::close_bar(), // quits the bar, brings the Windows taskbar back
++            None => {}
+         }
+     });
+ }
+diff --git a/plugins/topbar/src/fly/open.rs b/plugins/topbar/src/fly/open.rs
+index ad88b12abb4a51bfdcfe970e9df097245f79696c..9f8f7a0185ad2d28dda90c940d56803b9b2adaee 100644
+--- a/plugins/topbar/src/fly/open.rs
++++ b/plugins/topbar/src/fly/open.rs
+@@ -3,6 +3,10 @@
+ use super::*;
+ 
+ pub(super) fn open_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>) {
++    if !PREVIEW.load(Relaxed) && let Some(chord) = crate::native_shell::panel_keys(k) {
++        unsafe { crate::keys(chord) };
++        return;
++    }
+     show_panel(k, catalog, true);
+ }
+ 
+diff --git a/plugins/topbar/src/native_shell.rs b/plugins/topbar/src/native_shell.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4fdfc46e20e1306acca31ff72f540f9107cf053d
+--- /dev/null
++++ b/plugins/topbar/src/native_shell.rs
+@@ -0,0 +1,32 @@
++//! YOLO Desktop always runs alongside Explorer. Shell shortcuts belong to Windows,
++//! including while Explorer is starting or its taskbar is hidden.
++use super::*;
++
++pub(crate) fn passthrough(vk: u16, win_held: bool, ctrl: bool) -> bool {
++    matches!(vk, VK_LWIN | VK_RWIN) || win_held || (ctrl && vk == VK_ESCAPE)
++}
++
++pub(crate) fn panel_keys(panel: fly::Kind) -> Option<&'static [u16]> {
++    use fly::Kind::*;
++    match panel {
++        Start => Some(&[VK_CONTROL, VK_ESCAPE]),
++        Quick | Volume | Wifi | Bt => Some(&[VK_LWIN, 0x41]),
++        _ => None,
++    }
++}
++
++#[test]
++fn native_shell_keeps_both_start_keys_and_hardware_shortcuts() {
++    for key in [VK_LWIN, VK_RWIN] {
++        assert!(passthrough(key, false, false));
++        assert!(passthrough(key, true, false));
++    }
++    for key in [0x41,0x49,0x58,0x52,VK_LEFT,VK_RIGHT] { assert!(passthrough(key,true,false)); }
++    assert!(passthrough(VK_ESCAPE,false,true));
++    assert!(!passthrough(VK_ESCAPE,false,false));
++    assert_eq!(panel_keys(fly::Kind::Start),Some([VK_CONTROL,VK_ESCAPE].as_slice()));
++    for kind in [fly::Kind::Quick, fly::Kind::Volume, fly::Kind::Bt, fly::Kind::Wifi] {
++        assert_eq!(panel_keys(kind),Some([VK_LWIN,0x41].as_slice()));
++    }
++    assert!(panel_keys(fly::Kind::Menu).is_none());
++}
+diff --git a/plugins/topbar/src/run/hook.rs b/plugins/topbar/src/run/hook.rs
+index a6d1047b994b09daa413e7a81ee431d2713f7d04..1496d866a06d8d5be1a8fdcce608451478e9a840 100644
+--- a/plugins/topbar/src/run/hook.rs
++++ b/plugins/topbar/src/run/hook.rs
+@@ -1,7 +1,7 @@
+ //! Low-level keyboard hook (`WH_KEYBOARD_LL`): lock keys, volume/touchpad, remote desktop, Alt+Tab, and lone Win key.
+ 
+ use super::*;
+-use super::desktops::lock_pressed;
++use super::desktops::{lock_pressed, switch_desktop};
+ use super::hook_match::{InjectedAction, held_after, match_touchpad_gesture, step_injected_gesture, volume_key};
+ use super::hook_shortcuts::handle_shortcuts;
+ use super::synth::{
+@@ -9,10 +9,65 @@ use super::synth::{
+     queue_release, remote_win, should_probe_win, stuck_win, track_alt_key, win_down_after, win_reset_if_stale,
+ };
+ 
+-/// Win key on its own opens our Start. Runs on its own thread so a busy bar can never stall the system keyboard.
++fn desktops() -> Option<(usize, usize)> {
++    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_BINARY, RegGetValueW};
++    let key = wide(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops");
++    let get = |name: &str| -> Option<Vec<u8>> {
++        let n = wide(name);
++        let mut buf = vec![0u8; 1024];
++        let mut len = buf.len() as u32;
++        let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), n.as_ptr(), RRF_RT_REG_BINARY, null_mut(), buf.as_mut_ptr().cast(), &mut len) };
++        (r == 0).then(|| { buf.truncate(len as usize); buf })
++    };
++    let ids = get("VirtualDesktopIDs")?;
++    let cur = get("CurrentVirtualDesktop")?;
++    let i = ids.as_chunks::<16>().0.iter().position(|c| *c == cur.as_slice())?;
++    Some((i, ids.len() / 16))
++}
++
++/// Ctrl+Win+Left/Right before Explorer sees it, so switching desktops does not wait for the shell animation.
++unsafe fn direct_desktop_arrow(k: &KBDLLHOOKSTRUCT, w: WPARAM) -> bool {
++    let down = w == WM_KEYDOWN as usize || w == WM_SYSKEYDOWN as usize;
++    let arrow = match k.vkCode as u16 {
++        VK_LEFT => -1isize,
++        VK_RIGHT => 1isize,
++        _ => return false,
++    };
++    if k.flags & LLKHF_INJECTED != 0 || REMOTE_FG.load(Relaxed) {
++        return false;
++    }
++    // Match the key-up even if Ctrl or Win was released first.
++    if !down {
++        return WIN_HELD.compare_exchange(k.vkCode, 0, Relaxed, Relaxed).is_ok();
++    }
++    let held = |vk: u16| GetAsyncKeyState(vk as i32) < 0;
++    if !held(VK_CONTROL) || !(held(VK_LWIN) || held(VK_RWIN)) || held(VK_MENU) || held(VK_SHIFT) {
++        return false;
++    }
++    if WIN_HELD.load(Relaxed) == k.vkCode { return true; }
++    let Some((cur, count)) = desktops() else { return false };
++    WIN_HELD.store(k.vkCode, Relaxed);
++    let target = if arrow < 0 { cur.saturating_sub(1) } else { cur.saturating_add(1) };
++    if target >= count || target == cur { return true; }
++    std::thread::spawn(move || switch_desktop(target, false));
++    true
++}
++
+ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+     if n >= 0 {
+         let k = &*(l as *const KBDLLHOOKSTRUCT);
++        if direct_desktop_arrow(k, w) { return 1; }
++        // Leave Windows' original press and release together. Never synthesize
++        // a second menu or mask Win-up, even on a fullscreen monitor.
++        let vk = k.vkCode as u16;
++        let held = |key: u16| GetAsyncKeyState(key as i32) < 0;
++        if crate::native_shell::passthrough(vk, held(VK_LWIN) || held(VK_RWIN), vk == VK_ESCAPE && held(VK_CONTROL)) {
++            if matches!(vk, VK_LWIN | VK_RWIN) {
++                WIN_ALONE.store(false, Relaxed);
++                WIN_HELD.store(held_after(WIN_HELD.load(Relaxed), k.vkCode, w == WM_KEYDOWN as usize || w == WM_SYSKEYDOWN as usize), Relaxed);
++            }
++            return CallNextHookEx(null_mut(), n, w, l);
++        }
+         let down0 = w == WM_KEYDOWN as usize || w == WM_SYSKEYDOWN as usize;
+         // the settings window waits for the new screenshot hotkey
+         if down0 && settings::record_key(k.vkCode) {
+diff --git a/plugins/topbar/src/run/hook_shortcuts.rs b/plugins/topbar/src/run/hook_shortcuts.rs
+index 497aebfa6d951ca4c1925d7ab80382593dddf031..bf33141447a2fe489b1081e665d71102d6c44ec9 100644
+--- a/plugins/topbar/src/run/hook_shortcuts.rs
++++ b/plugins/topbar/src/run/hook_shortcuts.rs
+@@ -183,7 +183,7 @@ pub(super) unsafe fn handle_shortcuts(k: &KBDLLHOOKSTRUCT, down0: bool) -> bool
+                         ShellHook::Files => { crate::shared::spawn(|| unsafe { open_files_shortcut(); }); }
+                         // Show desktop: the shortcut alone may be primary-only (setting read on each press)
+                         ShellHook::Desktop => { crate::shared::spawn(winrust_common::desktop::toggle_shortcut); }
+-                        ShellHook::Settings => { crate::shared::spawn(|| winrust_common::settings::open("ms-settings:")); }
++                        ShellHook::Settings => { crate::shared::spawn(|| { let _ = winrust_common::launch::program("ms-settings:"); }); }
+                         ShellHook::Terminal => { crate::shared::spawn(|| unsafe { open_terminal(); }); }
+                     }
+                 }
+diff --git a/plugins/topbar/src/second/wnd.rs b/plugins/topbar/src/second/wnd.rs
+index 708515ecd150161cb09f33d0f4e42e56d5bc0d53..ce21da53a434f0c3625ad4b78ca411bf21b9fd43 100644
+--- a/plugins/topbar/src/second/wnd.rs
++++ b/plugins/topbar/src/second/wnd.rs
+@@ -39,9 +39,8 @@ pub(super) unsafe fn wins_here(hwnd: HWND, i: i32) -> Vec<HWND> {
+ pub(super) unsafe fn press_button(hwnd: HWND, i: i32, msg: u32, wp: WPARAM) {
+     match i {
+         NONE if msg == WM_LBUTTONDOWN => if fly::any_open() { fly::close(); },
+-        CLOCK if msg == WM_LBUTTONDOWN => panel(hwnd, fly::Kind::Cal),
++        0 | VOL_I | WIFI_I | BAT_I | DEV_I | CLOCK => crate::click(i, msg == WM_LBUTTONDOWN, msg == WM_MBUTTONDOWN),
+         CHEV if msg == WM_LBUTTONDOWN => choose(hwnd),
+-        0 if msg == WM_LBUTTONDOWN => if !crate::start_program::open_chosen() { panel(hwnd, fly::Kind::Start) },
+         1.. => {
+             if msg == WM_LBUTTONDOWN && fly::any_open() { fly::close(); }
+             if msg == WM_MBUTTONDOWN && crate::opt(crate::Opt::MidNew) == 2 { return; }
+@@ -112,8 +111,7 @@ unsafe fn right_click(hwnd: HWND, x: i32, y: i32) {
+     match h {
+         NONE => fly::context_menu(cx),
+         CHEV => return choose(hwnd),
+-        CLOCK => clock_menu(cx),
+-        0 => start_menu(cx),
++        0 | VOL_I | WIFI_I | BAT_I | DEV_I | CLOCK => return crate::click(h,false,false),
+         i if i > 0 => return app_menu_on(hwnd, i, Some((cx, hwnd, top))),
+         _ => return, // a tray icon: its own menu comes from the icon itself on WM_RBUTTONUP
+     }
+diff --git a/plugins/topbar/src/settings/rows_bar.rs b/plugins/topbar/src/settings/rows_bar.rs
+index 855f767637fffa2bb93fddc76ab38a5eec37bf86..e0b268cf6fbed482e01406b8f85baf16f6efc521 100644
+--- a/plugins/topbar/src/settings/rows_bar.rs
++++ b/plugins/topbar/src/settings/rows_bar.rs
+@@ -169,7 +169,6 @@ pub(super) unsafe fn buttons_rows() -> Vec<Row> {
+     ];
+     let align = [(false, t!("По центру, как в Windows 11", "Centered, like Windows 11", ar: "في المنتصف، مثل Windows 11", ja: "中央 (Windows 11 風)", pt: "No centro, como no Windows 11", zh: "居中，如同 Windows 11", es: "Al centro (Windows 11)", de: "Zentriert wie in Windows 11", fr: "Centré, comme dans Windows 11", tr: "Windows 11 gibi ortada", tw: "置中，如同 Windows 11", ko: "가운데 정렬 (Windows 11 방식)", uk: "По центру, як у Windows 11").to_string()), (true, t!("Слева, как в Windows 10", "On the left, like Windows 10", ar: "على اليسار، مثل Windows 10", ja: "左 (Windows 10 風)", pt: "À esquerda, como no Windows 10", zh: "靠左，如同 Windows 10", es: "A la izquierda (Windows 10)", de: "Links wie in Windows 10", fr: "À gauche, comme dans Windows 10", tr: "Windows 10 gibi solda", tw: "靠左，如同 Windows 10", ko: "왼쪽 정렬 (Windows 10 방식)", uk: "Ліворуч, як у Windows 10").to_string())];
+     let start = [(false, t!("Вместе с кнопками программ", "With the app buttons", ar: "مع أزرار التطبيقات", ja: "アプリのボタンと一緒", pt: "Junto com os botões dos aplicativos", zh: "与应用按钮在一起", es: "Junto a los botones de las apps", de: "Zusammen mit den App-Schaltflächen", fr: "Avec les boutons des applications", tr: "Uygulama düğmeleriyle birlikte", tw: "與應用程式按鈕在一起", ko: "앱 버튼과 함께 배치", uk: "Разом із кнопками програм").to_string()), (true, t!("Отдельно, в самом углу", "On its own, in the corner", ar: "وحده، في الزاوية", ja: "単独で隅に配置", pt: "Sozinho, no canto", zh: "单独放在角落", es: "Aparte, en la esquina", de: "Für sich, in der Ecke", fr: "À part, dans le coin", tr: "Köşede tek başına", tw: "獨立放在角落", ko: "모서리에 따로 배치", uk: "Окремо, у самому кутку").to_string())];
+-    let program = crate::start_program::chosen();
+     let mut rows = vec![
+         head(t!("Где стоят", "Where they sit", ar: "مكانها", ja: "配置", pt: "Onde ficam", zh: "位置", es: "Dónde van", de: "Wo sie stehen", fr: "Leur position", tr: "Nerede dursunlar?", tw: "位置", ko: "배치", uk: "Де розташовані")),
+         choice(t!("Кнопки программ", "App buttons", ar: "أزرار التطبيقات", ja: "アプリのボタン", pt: "Botões dos aplicativos", zh: "应用按钮", es: "Botones de las apps", de: "App-Schaltflächen", fr: "Boutons des applications", tr: "Uygulama düğmeleri", tw: "應用程式按鈕", ko: "앱 버튼", uk: "Кнопки програм"), &align, st::align_left(), |on| {
+@@ -254,18 +253,6 @@ pub(super) unsafe fn buttons_rows() -> Vec<Row> {
+         // the hide list is a text file: one exe name or icon GUID per line (#1214)
+         Row::new(t!("Скрытые значки трея (текстовый файл)", "Hidden tray icons (text file)", ar: "أيقونات علبة النظام المخفية (ملف نصي)", ja: "非表示にするトレイ アイコン (テキスト ファイル)", pt: "Ícones da bandeja ocultos (arquivo de texto)", zh: "隐藏的托盘图标（文本文件）", es: "Iconos de bandeja ocultos (archivo de texto)", de: "Ausgeblendete Taskleistensymbole (Textdatei)", fr: "Icônes de la barre masquées (fichier texte)", tr: "Gizlenen tray simgeleri (metin dosyası)", tw: "隱藏的通知列圖示 (文字檔)", ko: "숨길 트레이 아이콘 (텍스트 파일)", uk: "Приховані значки трея (текстовий файл)"), Kind::Action, |_| edit_hide_file()).hint(t!("по одному имени программы или GUID на строку", "one exe name or GUID per line", ar: "اسم exe واحد أو GUID في كل سطر", ja: "行ごとに 1 つの exe 名または GUID", pt: "um nome exe ou GUID por linha", zh: "每行一个程序名或 GUID", es: "un nombre exe o GUID por línea", de: "ein exe-Name oder eine GUID pro Zeile", fr: "un nom exe ou un GUID par ligne", tr: "satır başına bir exe adı veya GUID", tw: "每行一個程式名稱或 GUID", ko: "줄마다 exe 이름 또는 GUID 하나", uk: "по одній назві exe або GUID на рядок")),
+         head(t!("Параметры", "Settings", ar: "الإعدادات", ja: "設定", pt: "Configurações", zh: "设置", es: "Configuración", de: "Einstellungen", fr: "Paramètres", tw: "設定", uk: "Параметри")),
+-        choice(t!("Пуск и клавиша Win открывают", "Start and the Win key open", ar: "قائمة ابدأ ومفتاح Win يفتحان", ja: "スタートと Win キーで開くもの", pt: "Iniciar e a tecla Win abrem", zh: "“开始”按钮和 Win 键打开", es: "Inicio y la tecla Win abren", de: "Start und die Win-Taste öffnen", fr: "Démarrer et la touche Win ouvrent", tr: "Başlat ve Win tuşu şunu açar", tw: "「開始」按鈕和 Win 鍵開啟", ko: "시작 버튼과 Win 키로 열기", uk: "Пуск і клавіша Win відкривають"),
+-            &[(false, t!("Пуск WinRust", "WinRust's Start", ar: "قائمة ابدأ في WinRust", ja: "WinRust のスタート", pt: "Iniciar do WinRust", zh: "WinRust 开始菜单", es: "Inicio de WinRust", de: "WinRust-Start", fr: "Démarrer de WinRust", tr: "WinRust Başlat", tw: "WinRust 開始功能表", ko: "WinRust 시작 메뉴", uk: "Пуск WinRust").to_string()), (true, t!("Другая программа…", "Another program…", ar: "برنامج آخر…", ja: "別のプログラム…", pt: "Outro programa…", zh: "其他程序…", es: "Otro programa…", de: "Anderes Programm…", fr: "Un autre programme…", tr: "Başka bir program…", tw: "其他程式…", ko: "다른 프로그램…", uk: "Інша програма…").to_string())],
+-            program.is_some(), |other| {
+-                if !other {
+-                    crate::set_opt(Opt::StartProgram, 0);
+-                } else if let Some(exe) = unsafe { pick_file(WIN.get(), false, "*.exe\0*.exe\0", "exe", "") } {
+-                    crate::start_program::choose(&exe);
+-                }
+-            }).hint(program.map(|(exe, args)| format!("{exe} {args}")).unwrap_or_default()),
+-        choice(t!("Win+I открывает", "Win+I opens", ar: "Win+I يفتح", ja: "Win+I で開くもの", pt: "Win+I abre", zh: "Win+I 打开", es: "Win+I abre", de: "Win+I öffnet", fr: "Win+I ouvre", tw: "按下 Win+I 時開啟", uk: "Win+I відкриває"),
+-            &[(false, t!("Параметры WinRust", "WinRust Settings", ar: "إعدادات WinRust", tw: "WinRust 設定", uk: "Параметри WinRust", es: "Configuración de WinRust", fr: "Paramètres de WinRust", de: "WinRust-Einstellungen", tr: "WinRust Ayarları").to_string()), (true, t!("Параметры Windows", "Windows Settings", ar: "إعدادات Windows", ja: "Windows の設定", pt: "Configurações do Windows", zh: "Windows 设置", es: "Configuración de Windows", de: "Windows-Einstellungen", fr: "Paramètres Windows", tw: "Windows 設定", uk: "Параметри Windows").to_string())],
+-            winrust_common::settings::native(), winrust_common::settings::set_native),
+         choice(t!("Сочетание Win+D (рабочий стол)", "Show desktop shortcut (Win+D)", ar: "اختصار إظهار سطح المكتب (Win+D)", ja: "デスクトップの表示ショートカット (Win+D)", pt: "Atalho Mostrar área de trabalho (Win+D)", zh: "显示桌面快捷键 (Win+D)", cs: "Zkratka Zobrazit plochu (Win+D)", es: "Atajo Mostrar escritorio (Win+D)", de: "Tastenkürzel Desktop anzeigen (Win+D)", fr: "Raccourci Afficher le bureau (Win+D)", tr: "Masaüstünü göster kısayolu (Win+D)", tw: "顯示桌面快速鍵 (Win+D)", ko: "바탕 화면 보기 단축키 (Win+D)", uk: "Сполучення Win+D (робочий стіл)"),
+             &[(false, t!("Все мониторы", "All monitors", ar: "كل الشاشات", ja: "すべてのモニター", pt: "Todos os monitores", zh: "所有显示器", cs: "Všechny monitory", es: "Todos los monitores", de: "Alle Monitore", fr: "Tous les écrans", tr: "Tüm monitörler", tw: "所有顯示器", ko: "모든 모니터", uk: "Усі монітори").to_string()), (true, t!("Только основной монитор", "Primary monitor only", ar: "الشاشة الأساسية فقط", ja: "メイン モニターのみ", pt: "Apenas o monitor principal", zh: "仅主显示器", cs: "Jen hlavní monitor", es: "Solo el monitor principal", de: "Nur Hauptmonitor", fr: "Écran principal uniquement", tr: "Yalnızca ana monitör", tw: "僅主要顯示器", ko: "주 모니터만", uk: "Лише основний монітор").to_string())],
+             winrust_common::desktop::primary_only(), winrust_common::desktop::set_primary_only),

@@ -1,5 +1,6 @@
 Explorer.lnk
-Claude.lnk
+Kettu.lnk
 Chatgpt.lnk
 Herdr.lnk
 Muse.lnk
+ego (lite).lnk
