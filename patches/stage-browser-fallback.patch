@@ -1,8 +1,8 @@
 diff --git a/stage_mgr_go/internal/app/app.go b/stage_mgr_go/internal/app/app.go
-index 734653c..b33f09f 100644
+index f78cbac2fb70ab97ca3f2ec950497ea9b430b897..e517b271774d55d5edcb8ae5dad74271e6f8542b 100644
 --- a/stage_mgr_go/internal/app/app.go
 +++ b/stage_mgr_go/internal/app/app.go
-@@ -287,6 +287,7 @@ func Start(o Options) *App {
+@@ -297,6 +297,7 @@ func Start(o Options) *App {
  	a.settings = a.store.Load()
  	a.media.apply(a.settings)
  	a.grouping = a.settings.Clone()
@@ -10,7 +10,7 @@ index 734653c..b33f09f 100644
  	a.cat.Splits = func(exe string) bool { return a.grouping.Splits(exe) }
  	// Windows a crashed run left off the desktop come back first.
  	logToFile(o.DataDir)
-@@ -389,8 +390,8 @@ func (a *App) stagedOn(w catalog.Window) *display {
+@@ -399,8 +400,8 @@ func (a *App) stagedOn(w catalog.Window) *display {
  	return nil
  }
  
@@ -20,8 +20,8 @@ index 734653c..b33f09f 100644
 +// stay in the catalog. A normal user minimize still leaves the strip.
  func (a *App) hidden(w catalog.Window) bool { return a.park.IsParked(w.HWND) }
  
- // groupsOf groups the windows of a display by app, in z-order.
-@@ -690,6 +691,9 @@ func (a *App) refresh() {
+ // exempt reports whether a window's app is an exception (the Exceptions
+@@ -706,6 +707,9 @@ func (a *App) refresh() {
  	if len(a.queued) == 0 && a.restageNext() {
  		return
  	}
@@ -32,7 +32,7 @@ index 734653c..b33f09f 100644
  	a.windows = a.cat.Windows()
  	if a.recoverMissedSwitch() {
 diff --git a/stage_mgr_go/internal/app/background.go b/stage_mgr_go/internal/app/background.go
-index f6f3ff6..9b0073d 100644
+index f6f3ff6481ba2a297ee1145dbc0a52a5fbb40ded..9b0073d5ce76b3839bfddfcc60fa175206410484 100644
 --- a/stage_mgr_go/internal/app/background.go
 +++ b/stage_mgr_go/internal/app/background.go
 @@ -21,7 +21,15 @@ func (a *App) correctBackground(windows []catalog.Window) {
@@ -53,7 +53,7 @@ index f6f3ff6..9b0073d 100644
  	}
  }
 diff --git a/stage_mgr_go/internal/catalog/catalog.go b/stage_mgr_go/internal/catalog/catalog.go
-index 9cc73f8..25bd1ff 100644
+index 9cc73f85018368c837191aefbdf3440e573585fd..25bd1ff0290dead21ef1a584fbb96b0cc8a56f13 100644
 --- a/stage_mgr_go/internal/catalog/catalog.go
 +++ b/stage_mgr_go/internal/catalog/catalog.go
 @@ -88,6 +88,8 @@ type Catalog struct {
@@ -100,32 +100,31 @@ index 9cc73f8..25bd1ff 100644
  		return Window{}, false
  	}
 diff --git a/stage_mgr_go/internal/parking/parking.go b/stage_mgr_go/internal/parking/parking.go
-index 65c9d9b..5d2ba6e 100644
+index 0711a2e4010667059af5c0d8e850a086fa4b8eb9..6200910bae7e5818a93b5de03b8beace583bfda5 100644
 --- a/stage_mgr_go/internal/parking/parking.go
 +++ b/stage_mgr_go/internal/parking/parking.go
-@@ -62,8 +62,9 @@ type parked struct {
+@@ -65,7 +65,8 @@ type parked struct {
  	Spot        winapi.Point // where it waits
  	Owner       winapi.HWND  // the window it went with, for a dialog
  	At          time.Time
 -	retriedZoom bool // bound the immediate retry even if an app insists on snapping back
--	retriedEdge bool // at most one correction per parking cycle
 +	browserPID  uint32 // identity before a managed browser is minimized
 +	retriedZoom bool   // bound the immediate retry even if an app insists on snapping back
-+	retriedEdge bool   // at most one correction per parking cycle
+ 	retriedEdge bool
+ 	Frame       winapi.Point // the room its frame took on the desktop (winapi.FrameSize)
  }
- 
- // Service parks and unparks windows. Use it from one goroutine.
-@@ -178,8 +179,8 @@ func (s *Service) unpark(h winapi.HWND) bool {
+@@ -187,9 +188,8 @@ func (s *Service) unpark(h winapi.HWND) bool {
  	}
  	homes := s.homes(h)
  	for w, p := range homes {
+-		reframe := s.parked[w].reframed(w)
 +		s.returnWindow(w, p)
  		delete(s.parked, w)
--		s.sendHome(w, p)
+-		s.sendHome(w, p, reframe)
  	}
  	// A dialog opened while its owner was parked was placed next to the
  	// parked window: bring it along by the same distance.
-@@ -429,7 +430,7 @@ func (s *Service) Rehome(h winapi.HWND, home winapi.Rect) {
+@@ -439,7 +439,7 @@ func (s *Service) Rehome(h winapi.HWND, home winapi.Rect) {
  // is, so one off the desktop would show nothing.
  func (s *Service) Lift(h winapi.HWND) {
  	for w, to := range s.homes(h) {
@@ -133,17 +132,17 @@ index 65c9d9b..5d2ba6e 100644
 +		if s.lifted[w] || s.parked[w].browserPID != 0 {
  			continue
  		}
- 		land(w, to)
-@@ -469,7 +470,7 @@ func (s *Service) RestoreAll() {
+ 		p := s.parked[w]
+@@ -479,7 +479,7 @@ func (s *Service) RestoreAll() {
  	}
  	for h, p := range to {
  		if winapi.IsWindow(h) {
--			s.sendHome(h, p)
+-			s.sendHome(h, p, true)
 +			s.returnWindow(h, p)
  			winapi.Redraw(h)
  		}
  	}
-@@ -478,17 +479,56 @@ func (s *Service) RestoreAll() {
+@@ -488,17 +488,56 @@ func (s *Service) RestoreAll() {
  	s.save()
  }
  
@@ -162,7 +161,7 @@ index 65c9d9b..5d2ba6e 100644
 +		}
 +		return
 +	}
-+	s.sendHome(h, to)
++	s.sendHome(h, to, s.parked[h].reframed(h))
 +}
 +
 +func browserFallback(exe string, elapsed time.Duration, home, live winapi.Rect) bool {
@@ -201,7 +200,7 @@ index 65c9d9b..5d2ba6e 100644
  	// Bypass a second WM_WINDOWPOSCHANGING clamp on this retry only.
  	p.retriedZoom = true
  	s.parked[h] = p
-@@ -501,6 +541,11 @@ func (s *Service) CorrectMaximized(h winapi.HWND) bool {
+@@ -511,6 +550,11 @@ func (s *Service) CorrectMaximized(h winapi.HWND) bool {
  	return true
  }
  
@@ -213,7 +212,7 @@ index 65c9d9b..5d2ba6e 100644
  // CollectEscaped forgets windows that closed and returns the parked
  // windows something else moved back onto the desktop, as Windows does when
  // it re-maximizes windows after the work area changes.
-@@ -508,7 +553,7 @@ func (s *Service) CollectEscaped() []winapi.HWND {
+@@ -518,7 +562,7 @@ func (s *Service) CollectEscaped() []winapi.HWND {
  	var escaped []winapi.HWND
  	changed := false
  	for h, p := range s.parked {
@@ -223,12 +222,12 @@ index 65c9d9b..5d2ba6e 100644
  			changed = true
  			continue
 diff --git a/stage_mgr_go/internal/parking/parking_test.go b/stage_mgr_go/internal/parking/parking_test.go
-index 3deda50..909a934 100644
+index 98bf2bee183dbfedf8bb63c6f917c696cc08d1f1..da88c25305295dbe616a27741232dac167e81693 100644
 --- a/stage_mgr_go/internal/parking/parking_test.go
 +++ b/stage_mgr_go/internal/parking/parking_test.go
-@@ -200,3 +200,34 @@ func hiddenWindow(t *testing.T) winapi.HWND {
- func destroyWindow(h winapi.HWND) {
- 	syscall.NewLazyDLL("user32.dll").NewProc("DestroyWindow").Call(uintptr(h))
+@@ -222,3 +222,34 @@ func TestReframed(t *testing.T) {
+ 		t.Error("a frame that changed went unseen")
+ 	}
  }
 +
 +func TestEscapedBrowserFallback(t *testing.T) {

@@ -1,12 +1,15 @@
 diff --git a/stage_mgr_go/internal/app/depth.go b/stage_mgr_go/internal/app/depth.go
 new file mode 100644
-index 0000000..6690916
+index 0000000000000000000000000000000000000000..a6e40b6dbb7dd3d5b47d415ec8cadaa2e9a9fec7
 --- /dev/null
 +++ b/stage_mgr_go/internal/app/depth.go
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,56 @@
 +package app
 +
-+import "math"
++import (
++	"math"
++	"slices"
++)
 +
 +// A common vanishing point pulls the far edges of the upper and lower
 +// cards toward the centre of the strip. Range is limited for long lists.
@@ -22,47 +25,36 @@ index 0000000..6690916
 +	return max(-1.45, min(1.45, float32(count-1-2*slot)*slope))
 +}
 +
-+// Fly on two distinct planes. Translation is measured from the centre,
-+// so the outgoing window recedes before travelling to the strip and the
-+// incoming one travels past it before opening to its full size.
-+func (f *flight) depthPose(e float64) pose {
++func (s *strip) axis(key string) float32 {
++	i := slices.Index(s.keys, key)
++	if i < 0 {
++		return 0
++	}
++	return stripAxis(i, len(s.keys))
++}
++
++// Keep the front plane broad and send the rear plane back first. Shape
++// only the initial velocity, so an interrupted spring carries both the
++// exact rendered position and its derivative into the next flight.
++func (f *flight) depthLaunch(v pose) pose {
 +	a, b := f.from, f.to
-+	if e <= 0 {
-+		return a
++	if f.turned || f.fadeIn || f.fadeOut || a.w <= 0 || b.w <= 0 || (a.tilt == 0 && b.tilt == 0) {
++		return v
 +	}
-+	if e >= 1 {
-+		return b
++	amount := math.Abs(a.w-b.w) / max(a.w, b.w)
++	if amount < .04 {
++		return v
 +	}
-+	p := lerpPose(a, b, e)
-+	if f.fadeIn || f.fadeOut || a.w <= 0 || b.w <= 0 || (a.tilt == 0 && b.tilt == 0) {
-+		return p
-+	}
-+	distance := math.Abs(a.w-b.w) / max(a.w, b.w)
-+	if distance < 0.04 {
-+		return p
-+	}
-+	blend := 4 * e * (1 - e) * distance
-+	// Merge back into the exact geometry at both ends, including reversal.
-+	cx, cy := p.x+p.w/2, p.y+p.h/2
++	move, size := 1-.34*amount, 1+.52*amount
 +	if f.lands {
-+		cx += 0.085 * blend * (b.x + b.w/2 - a.x - a.w/2)
-+		cy += 0.085 * blend * (b.y + b.h/2 - a.y - a.h/2)
-+		p.tilt *= float32(1 - .65*e)
-+	} else {
-+		cx -= 0.12 * blend * (b.x + b.w/2 - a.x - a.w/2)
-+		cy -= 0.12 * blend * (b.y + b.h/2 - a.y - a.h/2)
-+		p.tilt += float32(.24*blend) * (b.tilt - a.tilt)
++		move, size = 1+.28*amount, 1+.18*amount
 +	}
-+	// Keep the front plane broad, drawing the rear window away earlier.
-+	shrink := 1 - .255*blend
-+	if f.lands {
-+		shrink = 1 + .105*blend
-+	}
-+	p.w *= shrink
-+	p.h *= shrink
-+	p.x = cx - p.w/2
-+	p.y = cy - p.h/2
-+	return p
++	v.x = (v.x+v.w/2)*move - v.w*size/2
++	v.y = (v.y+v.h/2)*move - v.h*size/2
++	v.w *= size
++	v.h *= size
++	v.tilt *= float32(1 + .25*amount)
++	return v
 +}
 +
 +// Lengthen the lens for large stills, keeping 4K windows from folding
@@ -70,10 +62,10 @@ index 0000000..6690916
 +func flightLens(width float32) float32 { return max(cardPerspective, 2.20*width) }
 diff --git a/stage_mgr_go/internal/app/depth_test.go b/stage_mgr_go/internal/app/depth_test.go
 new file mode 100644
-index 0000000..5148320
+index 0000000000000000000000000000000000000000..d889d98e30d452ed46f75be51a3ff5bc15b85539
 --- /dev/null
 +++ b/stage_mgr_go/internal/app/depth_test.go
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,45 @@
 +package app
 +
 +import (
@@ -82,181 +74,202 @@ index 0000000..5148320
 +)
 +
 +func TestDepthSwitch(t *testing.T) {
-+	for _, side := range []float32{-1, 1} {
-+		small := pose{x: 12, y: 20, w: 160, h: 90, tilt: 24 * side, axis: 1.2}
-+		big := pose{x: 400, y: 110, w: 2200, h: 1237.5}
-+		in := flight{from: small, to: big, lands: true}
-+		out := flight{from: big, to: small}
-+		if in.at(.5).w <= out.at(.5).w {
-+			t.Fatal("depth order")
-+		}
-+		for _, f := range []*flight{&in, &out} {
-+			if f.at(0) != f.from || f.at(1) != f.to {
-+				t.Fatal("endpoint")
++	for _, sign := range []float32{-1, 1} {
++		a, b := pose{x: 12, y: 20, w: 160, h: 90, tilt: 24 * sign, axis: 1.2}, pose{x: 400, y: 110, w: 2200, h: 1237.5}
++		for _, f := range []flight{{from: a, to: b, lands: true}, {from: b, to: a}} {
++			base := launch(f.from, f.to, flightTime)
++			f.vel = f.depthLaunch(base)
++			if f.vel == base {
++				t.Fatal("no depth")
 +			}
 +			last := f.from
-+			for i := 1; i <= 100; i++ {
-+				p := f.at(float64(i) / 100)
-+				if math.Abs(p.w/p.h-16./9) > 1e-6 || (f.lands && p.w < last.w) || (!f.lands && p.w > last.w) || p.tilt*side < 0 {
-+					t.Fatal("geometry", i, p)
++			for i := 0; i <= 100; i++ {
++				g := glideAt(float64(i)/100, flightTime)
++				p := f.at(g)
++				if math.Abs(p.w/p.h-16./9) > 1e-6 || f.lands && p.w < last.w || !f.lands && p.w > last.w || p.tilt*sign < 0 {
++					t.Fatal(i, p)
 +				}
 +				if i == 50 {
-+					r := flight{from: p, to: f.from, lands: !f.lands}
-+					if r.at(0) != p || r.at(1) != f.from {
++					v := g.velocity(f.from, f.vel, f.to)
++					r := flight{from: p, to: f.from, vel: v, turned: true}
++					if r.depthLaunch(v) != v || math.Abs(r.at(glideAt(0, flightTime)).x-p.x) > 1e-6 {
 +						t.Fatal("turnaround")
 +					}
 +				}
 +				last = p
 +			}
-+		}
-+		out.fadeOut = true
-+		if out.at(.4) != lerpPose(big, small, .4) {
-+			t.Fatal("system fade")
++			if last != f.to {
++				t.Fatal("landing")
++			}
++			f.fadeOut = true
++			if f.depthLaunch(base) != base {
++				t.Fatal("system fade")
++			}
 +		}
 +	}
-+	if stripAxis(0, 4) <= 0 || stripAxis(3, 4) != -stripAxis(0, 4) || stripAxis(1, 3) != 0 || stripAxis(0, 0) != 0 {
-+		t.Fatal("vanishing point")
++	if stripAxis(0, 4) <= 0 || stripAxis(3, 4) != -stripAxis(0, 4) || stripAxis(1, 3) != 0 {
++		t.Fatal("axis")
 +	}
 +}
 diff --git a/stage_mgr_go/internal/app/flights.go b/stage_mgr_go/internal/app/flights.go
-index e2c0101..69eef5b 100644
+index 3413d00791e9597ccdad93de55f2e573a658707e..7a6c0796c6ae708c321a674d6f80a4b8d43663e8 100644
 --- a/stage_mgr_go/internal/app/flights.go
 +++ b/stage_mgr_go/internal/app/flights.go
-@@ -62,6 +62,7 @@ func flightEase(p float64) float64 {
+@@ -54,7 +54,7 @@ func (a *App) flightSpan() time.Duration {
+ // pose is where a window shows, in screen pixels, and how far it is turned.
  type pose struct {
  	x, y, w, h float64
- 	tilt       float32
-+	axis       float32 // vertical offset from the centre in window heights
+-	tilt       float32
++	tilt, axis float32
  }
  
  func poseOf(r winapi.Rect) pose {
-@@ -278,14 +279,14 @@ type aloft struct {
- }
- 
- // at is where f shows e of the way, eased, from its from to its to.
--func (f *flight) at(e float64) pose { return lerpPose(f.from, f.to, e) }
-+func (f *flight) at(e float64) pose { return f.depthPose(e) }
- 
- // lerpPose is e of the way from a to b.
- func lerpPose(a, b pose, e float64) pose {
- 	return pose{
- 		x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e),
- 		w: lerp(a.w, b.w, e), h: lerp(a.h, b.h, e),
--		tilt: a.tilt + (b.tilt-a.tilt)*float32(e),
-+		tilt: a.tilt + (b.tilt-a.tilt)*float32(e), axis: a.axis + (b.axis-a.axis)*float32(e),
- 	}
- }
- 
-@@ -477,10 +478,10 @@ func (f *flights) cardPoses(d *display, ws []catalog.Window, live bool) map[wina
- 	l, _ := s.restingLayout()
+@@ -295,7 +295,7 @@ func newTrip(list []flight, span time.Duration, now time.Time, arc bool) *trip {
+ 		if fl.fadeOut {
+ 			fl.to = coast(fl.from, fl.vel, t.span)
+ 		} else if !fl.turned {
+-			fl.vel = launch(fl.from, fl.to, t.span)
++			fl.vel = fl.depthLaunch(launch(fl.from, fl.to, t.span))
+ 			if arc {
+ 				fl.vel = arched(fl.vel)
+ 			}
+@@ -530,15 +530,17 @@ func (f *flights) cardPoses(d *display, ws []catalog.Window, live bool) map[wina
  	rest, _ := cardTilts(f.a.settings.Tilt)
  	for i, set := range d.sets {
--		tilt, lift := rest, float32(1)
-+		tilt, lift, axis := rest, float32(1), stripAxis(i, len(d.sets))
- 		var shift float32
- 		if st := d.cards[set.key]; live && st != nil && st.lift > 0 {
--			tilt, lift = st.tilt, st.lift
-+			tilt, lift, axis = st.tilt, st.lift, st.axis
- 			// The outer hover lens and the inner press share the same pivot.
- 			if st.lensScale > 0 {
- 				lift *= st.lensScale
-@@ -493,7 +494,7 @@ func (f *flights) cardPoses(d *display, ws []catalog.Window, live bool) map[wina
- 				q := lifted(card, r, lift, right)
- 				q.Y += shift
- 				x, y, w, ht := s.toScreen(q)
+ 		card := l.cards[i]
++		axis := stripAxis(i, len(d.sets))
+ 		tilt, lift := rest, float32(1)
+ 		if st := d.cards[set.key]; live && st != nil && st.an != nil {
+ 			tilt, lift = st.an.tilt.Peek(), st.an.lift.Peek()
+ 			card.Y += st.an.push.Peek()
++			axis = st.an.axis.Peek()
+ 		}
+ 		for j, r := range set.stack(card, right) {
+ 			if h := set.windows[j].HWND; want[h] {
+ 				x, y, w, ht := s.toScreen(lifted(card, r, lift, right))
 -				out[h] = pose{x: x, y: y, w: w, h: ht, tilt: tilt * turnSign(right)}
 +				out[h] = pose{x: x, y: y, w: w, h: ht, tilt: tilt * turnSign(right), axis: axis}
  			}
  		}
  	}
-@@ -1136,5 +1137,5 @@ func (l *layer) draw(c *ui.Context, key int, still *ui.Bitmap, at pose, op float
+@@ -1195,7 +1197,7 @@ func (l *layer) draw(still *ui.Bitmap, at pose, op float32, sh shade, edge float
  	if at.tilt < 0 {
  		originX = 1
  	}
--	img.TransformOrigin(originX, 0.5).RotateY(at.tilt).Perspective(cardPerspective).Opacity(op)
-+	img.TransformOrigin(originX, 0.5+at.axis).RotateY(at.tilt).Perspective(flightLens(w)).Opacity(op)
+-	turned := style.Of(style.Origin(originX, 0.5), style.RotateY(at.tilt), style.Perspective(cardPerspective), style.Opacity(op))
++	turned := style.Of(style.Origin(originX, 0.5+at.axis), style.RotateY(at.tilt), style.Perspective(flightLens(w)), style.Opacity(op))
+ 	radius := stillRadius(h)
+ 	if edge <= 0 {
+ 		ui.Image(still).Fit(ui.FillBox).Style(pos(x, y, w, h), style.Radius(radius), sh.shadow(), turned)
+diff --git a/stage_mgr_go/internal/app/motion.go b/stage_mgr_go/internal/app/motion.go
+index 5c7a15c277e23bd781a39eb61ae6b9705d8b224d..7d1d8e81a1fef4e740509b6e85a97d74e144a9d6 100644
+--- a/stage_mgr_go/internal/app/motion.go
++++ b/stage_mgr_go/internal/app/motion.go
+@@ -129,7 +129,7 @@ func launch(from, to pose, span time.Duration) pose {
+ 	k := glideLaunch * glideRate / span.Seconds()
+ 	return pose{
+ 		x: (to.x - from.x) * k, y: (to.y - from.y) * k, w: (to.w - from.w) * k, h: (to.h - from.h) * k,
+-		tilt: (to.tilt - from.tilt) * float32(k),
++		tilt: (to.tilt - from.tilt) * float32(k), axis: (to.axis - from.axis) * float32(k),
+ 	}
+ }
+ 
+@@ -148,6 +148,7 @@ func (g glide) pose(from, vel, to pose) pose {
+ 	return pose{
+ 		x: at(from.x, vel.x, to.x), y: at(from.y, vel.y, to.y),
+ 		w: at(from.w, vel.w, to.w), h: at(from.h, vel.h, to.h),
++		axis: float32(at(float64(from.axis), float64(vel.axis), float64(to.axis))),
+ 		tilt: float32(at(float64(from.tilt), float64(vel.tilt), float64(to.tilt))),
+ 	}
+ }
+@@ -158,6 +159,7 @@ func (g glide) velocity(from, vel, to pose) pose {
+ 	return pose{
+ 		x: at(from.x, vel.x, to.x), y: at(from.y, vel.y, to.y),
+ 		w: at(from.w, vel.w, to.w), h: at(from.h, vel.h, to.h),
++		axis: float32(at(float64(from.axis), float64(vel.axis), float64(to.axis))),
+ 		tilt: float32(at(float64(from.tilt), float64(vel.tilt), float64(to.tilt))),
+ 	}
+ }
+@@ -168,6 +170,6 @@ func coast(at, vel pose, span time.Duration) pose {
+ 	k := span.Seconds() / glideRate
+ 	return pose{
+ 		x: at.x + vel.x*k, y: at.y + vel.y*k, w: at.w + vel.w*k, h: at.h + vel.h*k,
+-		tilt: at.tilt + vel.tilt*float32(k),
++		tilt: at.tilt + vel.tilt*float32(k), axis: at.axis + vel.axis*float32(k),
+ 	}
  }
 diff --git a/stage_mgr_go/internal/app/stripview.go b/stage_mgr_go/internal/app/stripview.go
-index 9ca0f38..802585a 100644
+index 1d1ecd65e20ce9813869b1d3954f72650eb0ee42..a03c4ecbb55e83066975b7eca88fc8b6cf7eb239 100644
 --- a/stage_mgr_go/internal/app/stripview.go
 +++ b/stage_mgr_go/internal/app/stripview.go
-@@ -26,7 +26,7 @@ type cardState struct {
- 	follow follow
- 	// tilt and lift are how the card's windows showed in the last frame,
- 	// for windows flying out of it to start from.
--	tilt, lift           float32
-+	tilt, lift, axis     float32
- 	lensScale, lensShift float32
- 	// arrive is where, on the screen, a card dragged in from another
- 	// display's strip was let go, for it to settle into its slot from
-@@ -228,7 +228,7 @@ func (s *strip) view(c *ui.Context) {
- 			emptyHint(c, a.tr(), w, h)
- 		}
- 		for _, i := range order {
--			if b := s.card(c, d.sets[i], shown.cards[slots[i]]); b.W > 0 {
-+			if b := s.card(c, d.sets[i], shown.cards[slots[i]], stripAxis(slots[i], n)); b.W > 0 {
- 				hits = append(hits, b)
- 			}
- 		}
-@@ -433,7 +433,7 @@ func emptyHint(c *ui.Context, tr *i18n.Strings, w, h float32) {
- 
- // card draws the card of a set of apps and handles its input. It returns
- // where the card showed, in DIPs of the window, for hit testing.
--func (s *strip) card(c *ui.Context, g *set, box ui.Rect) ui.Rect {
-+func (s *strip) card(c *ui.Context, g *set, box ui.Rect, axis float32) ui.Rect {
- 	a, d := s.a, s.d
- 	st := d.card(g.key)
- 	// A card that windows are flying into shows nothing until they land.
-@@ -539,7 +539,11 @@ func (s *strip) card(c *ui.Context, g *set, box ui.Rect) ui.Rect {
- 		lift = 1
+@@ -583,8 +583,8 @@ type cardAnims struct {
+ 	// dx and dy are how far it is dragged, gap the distance the strip's
+ 	// edge put between it and the pointer, and shake how far a shake
+ 	// knocked it aside.
+-	dx, dy, gap, shake *ui.Animated
+-	tilt, lift, push   *ui.Animated
++	dx, dy, gap, shake     *ui.Animated
++	tilt, lift, push, axis *ui.Animated
+ 	// ghost is how far it is the stage's ghost, close and label how far
+ 	// its close button and its name show, and mark its outline as the
+ 	// stage last left.
+@@ -633,6 +633,7 @@ func (s *strip) cardRow(key string) {
  	}
- 	lift = el.AnimateTo("lift", lift, ui.Snappy)
--	st.tilt, st.lift = tilt, lift
-+	if landing {
-+		el.Jump("depth", axis)
-+	}
-+	axis = el.AnimateTo("depth", axis, ui.Snappy)
-+	st.tilt, st.lift, st.axis = tilt, lift, axis
- 	var ox, oy float32
- 	// Moved up or down the strip, the card stays in it, whatever way the
- 	// pointer strays across: the strip is hardly wider than the card. Once
-@@ -584,7 +588,7 @@ func (s *strip) card(c *ui.Context, g *set, box ui.Rect) ui.Rect {
+ 	tilt, _ := cardTilts(a.settings.Tilt)
+ 	an := &cardAnims{
++		axis:  ui.NewAnimated(s.axis(key), cardTurn),
+ 		x:     ui.NewAnimated(box.X+ex, cardSlide),
+ 		y:     ui.NewAnimated(box.Y+ey, cardSlide),
+ 		grow:  ui.NewAnimated(scale, cardSlide),
+@@ -739,7 +740,7 @@ func (s *strip) dragCard(g *set, st *cardState, an *cardAnims, box ui.Rect, dx,
  				st.poses = nil
  				a.flights.endDrag(d, 0)
  			}
--		} else if st.poses = s.dragPoses(g, box, ox, oy, lift, tilt); len(st.poses) > 0 {
-+		} else if st.poses = s.dragPoses(g, box, ox, oy, lift, tilt, axis); len(st.poses) > 0 {
- 			// Out of it, toward the stage or another display, it shows
- 			// on the flight layer, which reaches beyond the strip; here
- 			// it leaves its place empty.
-@@ -667,6 +671,7 @@ func (s *strip) card(c *ui.Context, g *set, box ui.Rect) ui.Rect {
- 	local := ui.Rect{W: box.W, H: box.H}
- 	stack := g.stack(local, right)
- 	originX := (1 - sign) / 2
-+
- 	// The stage's own card fades to a ghost as its apps come on the stage,
- 	// and back as they leave it; the icons, which tell the app, stay more
- 	// plainly there than its windows.
-@@ -682,7 +687,7 @@ func (s *strip) card(c *ui.Context, g *set, box ui.Rect) ui.Rect {
- 		shell := ui.Box(c).Absolute().Left(0).Top(0).Size(box.W, box.H).Opacity(shown * fade)
- 		shell.Children(func() {
- 			windows := ui.Box(c).Absolute().Left(0).Top(0).Size(box.W, box.H).
--				TransformOrigin(originX, 0.5).Scale(lift, lift).RotateY(tilt * sign).Perspective(cardPerspective)
-+				TransformOrigin(originX, 0.5+axis).Scale(lift, lift).RotateY(tilt*sign).Perspective(cardPerspective).Translate(0, axis*box.H*(lift-1))
- 			if ghost > 0 {
- 				windows.Cache()
- 			}
-@@ -729,7 +734,8 @@ func (s *strip) card(c *ui.Context, g *set, box ui.Rect) ui.Rect {
- 			TransformOrigin(originX, 0.5).Scale(lift, lift).Opacity(shown * ghost).PassThrough()
- 		badge.Children(func() {
- 			b := badgeRect(stack, local, float32(a.settings.IconScale), right, ui.Rect{X: -box.X, W: d.viewW})
--			x, y := turnedPoint(b.X+b.W/2, b.Y+b.H/2, box.W, box.H, tilt, cardPerspective, right)
-+			x, y := turnedPoint(b.X+b.W/2, b.Y+b.H/2-axis*box.H, box.W, box.H, tilt, cardPerspective, right)
-+			y += axis * box.H
- 			stageBadge(c, ui.Rect{X: x - b.W/2, Y: y - b.H/2, W: b.W, H: b.H}, 0.5+0.5*ghost, badgeTurn*tilt*sign)
+-		} else if st.poses = s.dragPoses(g, box, ox, oy, an.lift.Peek(), an.tilt.Peek()); len(st.poses) > 0 {
++		} else if st.poses = s.dragPoses(g, box, ox, oy, an.lift.Peek(), an.tilt.Peek(), an.axis.Peek()); len(st.poses) > 0 {
+ 			shown = 0
+ 		}
+ 	}
+@@ -857,6 +858,7 @@ func (s *strip) cardBody(key string, an *cardAnims) {
+ 		tilt = hoverTilt
+ 	}
+ 	v.aim(an.tilt, tilt, cardTurn)
++	v.aim(an.axis, s.axis(key), cardTurn)
+ 	lift, push := s.lens(key, live)
+ 	if landing || held || st.dragging {
+ 		lift, push = 1, 0
+@@ -944,6 +946,8 @@ func (s *strip) cardBody(key string, an *cardAnims) {
+ 		windows := ui.Box().Style(posRect(local), ui.LivePose(func() style.Transform {
+ 			p := origin
+ 			p.Scale, p.RotateY, p.Perspective = an.lift.Get(), an.tilt.Get()*sign, cardPerspective
++			p.OriginY = style.Frac(.5 + an.axis.Get())
++			p.Y = an.axis.Get() * box.H * (p.Scale - 1)
+ 			return p
+ 		}))
+ 		if ghosted {
+@@ -983,7 +987,9 @@ func (s *strip) cardBody(key string, an *cardAnims) {
+ 					cx, cy := f.X+f.W, f.Y
+ 					ow := originX * box.W
+ 					cx, cy = ow+(cx-ow)*lift, box.H/2+(cy-box.H/2)*lift
+-					cx, cy = turnedPoint(cx, cy, box.W, box.H, tilt, cardPerspective, right)
++					dy := an.axis.Peek() * box.H
++					cx, cy = turnedPoint(cx, cy-dy, box.W, box.H, tilt, cardPerspective, right)
++					cy += dy
+ 					at := t.place()
+ 					return ui.Rect{X: at.X + cx - half, Y: at.Y + cy - half, W: cardCloseSize, H: cardCloseSize}
+ 				}
+@@ -1011,7 +1017,9 @@ func (s *strip) cardBody(key string, an *cardAnims) {
+ 			cx, cy := b.X+b.W/2, b.Y+b.H/2
+ 			stageBadge(b, func() style.Transform {
+ 				tilt := an.tilt.Get()
+-				x, y := turnedPoint(cx, cy, box.W, box.H, tilt, cardPerspective, right)
++				dy := an.axis.Get() * box.H
++				x, y := turnedPoint(cx, cy-dy, box.W, box.H, tilt, cardPerspective, right)
++				y += dy
+ 				return style.Transform{X: x - cx, Y: y - cy, Scale: 0.5 + 0.5*an.ghost.Get(), RotateY: badgeTurn * tilt * sign, Perspective: badgePerspective}
+ 			})
  		})
- 		overlay := ui.Box(c).Absolute().Left(0).Top(0).Size(box.W, box.H).TransformOrigin(originX, 0.5).Scale(lift, lift).Opacity(iconOp).PassThrough()
-@@ -841,7 +847,7 @@ func (s *strip) motion() string {
+@@ -1180,7 +1188,7 @@ func (s *strip) motion() string {
  
  // dragPoses puts the stills of a dragged card's windows on the flight
  // layer where the card shows, offset by the drag, and returns where.
@@ -265,12 +278,12 @@ index 9ca0f38..802585a 100644
  	right := s.right()
  	card := ui.Rect{X: box.X + ox, Y: box.Y + oy, W: box.W, H: box.H}
  	stack := g.stack(card, right)
-@@ -854,7 +860,7 @@ func (s *strip) dragPoses(g *set, box ui.Rect, ox, oy, lift, tilt float32) map[w
+@@ -1193,7 +1201,7 @@ func (s *strip) dragPoses(g *set, box ui.Rect, ox, oy, lift, tilt float32) map[w
  			continue
  		}
  		x, y, pw, ph := s.toScreen(lifted(card, stack[i], lift, right))
 -		p := pose{x: x, y: y, w: pw, h: ph, tilt: tilt * turnSign(right)}
 +		p := pose{x: x, y: y, w: pw, h: ph, tilt: tilt * turnSign(right), axis: axis}
  		poses[w.HWND] = p
- 		list = append(list, flight{still: st.fly, from: p})
- 	}
+ 		// Held however long, it stays as sharp.
+ 		st.used = time.Now()

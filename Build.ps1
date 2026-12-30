@@ -9,7 +9,7 @@ New-Item $work -ItemType Directory|Out-Null
 $bin=Join-Path $work 'bin'
 New-Item $bin -ItemType Directory|Out-Null
 $rust='b2ee254914cfebaad4c1947e008626592fca28b8'
-$stage='e24e80ca597dbb317bcf3b5387da81a68fe802ab'
+$stage='1ca7f1e665728026d4c52f05a26423ccfad47080'
 if($Latest){
  $rust=(Invoke-RestMethod https://api.github.com/repos/HuhDept/WinRust/releases/latest).tag_name
  $stage=(Invoke-RestMethod https://api.github.com/repos/e1roy/stage-manager-for-windows/releases/latest).tag_name
@@ -38,7 +38,7 @@ function New-PatchedSource($source,$ref,$folder,$patches,$expected){
 }
 $series=Get-ChildItem "$repo/patches/winrust-main/*.patch" | Sort-Object Name
 New-PatchedSource $WinSource $rust "$work/rust" $series '9f00e9a2217a518bb159249fe6ba91c566b822c6'
-New-PatchedSource $StageSource $stage "$work/stage" @(Get-Item "$repo/patches/stage.patch","$repo/patches/stage-dialog-repaint.patch","$repo/patches/stage-qqmusic-edge.patch","$repo/patches/stage-browser-background.patch","$repo/patches/stage-browser-fallback.patch","$repo/patches/stage-depth.patch","$repo/patches/stage-restore-display.patch","$repo/patches/stage-primary-display.patch","$repo/patches/stage-fast-monitor-check.patch","$repo/patches/stage-explorer-filter.patch","$repo/patches/stage-dock-harmony.patch") 'a1d7de8ee3bdbb6310d9e2f29a42a092a01f8dd4'
+New-PatchedSource $StageSource $stage "$work/stage" @(Get-Item "$repo/patches/stage.patch","$repo/patches/stage-dialog-repaint.patch","$repo/patches/stage-qqmusic-edge.patch","$repo/patches/stage-browser-background.patch","$repo/patches/stage-browser-fallback.patch","$repo/patches/stage-depth.patch","$repo/patches/stage-restore-display.patch","$repo/patches/stage-primary-display.patch","$repo/patches/stage-fast-monitor-check.patch","$repo/patches/stage-explorer-filter.patch","$repo/patches/stage-dock-harmony.patch","$repo/patches/stage-cached-identity.patch") '77fd643800f6e5e6fc6b068f8bc6e7dd9a82c8a1'
 & "$repo/tests/Check-NativeShell.ps1" -SourceRoot "$work/rust"
 if($CheckOnly){return}
 Push-Location "$work/rust"

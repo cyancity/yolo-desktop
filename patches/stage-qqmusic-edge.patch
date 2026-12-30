@@ -1,6 +1,6 @@
 diff --git a/stage_mgr_go/internal/parking/music_test.go b/stage_mgr_go/internal/parking/music_test.go
 new file mode 100644
-index 0000000..7361754
+index 0000000000000000000000000000000000000000..7361754dae5b5b25437dc2c361a4887e4a60a187
 --- /dev/null
 +++ b/stage_mgr_go/internal/parking/music_test.go
 @@ -0,0 +1,26 @@
@@ -31,7 +31,7 @@ index 0000000..7361754
 +	}
 +}
 diff --git a/stage_mgr_go/internal/parking/parking.go b/stage_mgr_go/internal/parking/parking.go
-index cb0fc7d..b358ec4 100644
+index 396b38a811e773d4d3d635a85807cfd38da38ee8..298f09d89c4d1715245b146c7d7e048a47dabdce 100644
 --- a/stage_mgr_go/internal/parking/parking.go
 +++ b/stage_mgr_go/internal/parking/parking.go
 @@ -17,6 +17,7 @@ import (
@@ -42,7 +42,7 @@ index cb0fc7d..b358ec4 100644
  	"sync"
  	"sync/atomic"
  	"time"
-@@ -57,10 +58,11 @@ const (
+@@ -60,11 +61,12 @@ const (
  )
  
  type parked struct {
@@ -50,15 +50,17 @@ index cb0fc7d..b358ec4 100644
 -	Spot  winapi.Point // where it waits
 -	Owner winapi.HWND  // the window it went with, for a dialog
 -	At    time.Time
+-	Frame winapi.Point // the room its frame took on the desktop (winapi.FrameSize)
 +	Home        winapi.Rect  // the window rectangle it had on the desktop
 +	Spot        winapi.Point // where it waits
 +	Owner       winapi.HWND  // the window it went with, for a dialog
 +	At          time.Time
-+	retriedEdge bool // at most one correction per parking cycle
++	retriedEdge bool
++	Frame       winapi.Point // the room its frame took on the desktop (winapi.FrameSize)
  }
  
- // Service parks and unparks windows. Use it from one goroutine.
-@@ -496,9 +498,18 @@ func (s *Service) CollectEscaped() []winapi.HWND {
+ // reframed reports whether the frame of h changed since it was parked.
+@@ -506,9 +508,18 @@ func (s *Service) CollectEscaped() []winapi.HWND {
  			continue
  		}
  		if winapi.MostlyOffscreen(r) {
@@ -80,7 +82,7 @@ index cb0fc7d..b358ec4 100644
  			s.logf("parked %x %q moved itself from %v to %v", h, winapi.Title(h), p.Spot, r)
  			p.Spot = winapi.Point{X: r.Left, Y: r.Top}
  			s.parked[h] = p
-@@ -710,9 +721,27 @@ func spotFor(home winapi.Rect) winapi.Point {
+@@ -721,9 +732,27 @@ func spotFor(home winapi.Rect) winapi.Point {
  	return candidates[0]
  }
  
@@ -110,12 +112,12 @@ index cb0fc7d..b358ec4 100644
  
  // Classic dialogs rely on background erase, often painting just their child
 diff --git a/stage_mgr_go/internal/winapi/window.go b/stage_mgr_go/internal/winapi/window.go
-index a596864..70ceac0 100644
+index 3d4befa7e6e24e4f688545da305dcae49484d1b1..86f06e95d16bfb4468855f226cab0c867809085a 100644
 --- a/stage_mgr_go/internal/winapi/window.go
 +++ b/stage_mgr_go/internal/winapi/window.go
-@@ -63,6 +63,7 @@ const (
- 	SwpAsyncWindowPos = 0x4000
+@@ -64,6 +64,7 @@ const (
  	SwpFrameChanged   = 0x0020
+ 	SwpShowWindow     = 0x0040
  	SwpNoCopyBits     = 0x0100
 +	SwpNoSendChanging = 0x0400
  

@@ -1,5 +1,12 @@
 {
   "schema": 1,
+  "stage": {
+    "repository": "https://github.com/e1roy/stage-manager-for-windows.git",
+    "tag": "0.2.24",
+    "commit": "1ca7f1e665728026d4c52f05a26423ccfad47080",
+    "tree": "77fd643800f6e5e6fc6b068f8bc6e7dd9a82c8a1",
+    "local_compatibility": ["stage-cached-identity.patch"]
+  },
   "upstream": {
     "repository": "https://github.com/HuhDept/WinRust.git",
     "branch": "v0.9.0",

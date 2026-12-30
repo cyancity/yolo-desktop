@@ -1,8 +1,8 @@
 diff --git a/stage_mgr_go/internal/app/app.go b/stage_mgr_go/internal/app/app.go
-index 3ea704c..a5564f4 100644
+index a15a82622f624a2a6bf15c7224380d2fb066c971..3137c0d1fb826be25bf148f429531ab0326f9ce9 100644
 --- a/stage_mgr_go/internal/app/app.go
 +++ b/stage_mgr_go/internal/app/app.go
-@@ -321,7 +321,16 @@ func Start(o Options) *App {
+@@ -331,7 +331,16 @@ func Start(o Options) *App {
  
  // managed reports whether Stage Manager arranges the windows of a display.
  func (a *App) managed(d *display) bool {

@@ -1,6 +1,6 @@
 diff --git a/stage_mgr_go/internal/parking/dialog_test.go b/stage_mgr_go/internal/parking/dialog_test.go
 new file mode 100644
-index 0000000..81a5356
+index 0000000000000000000000000000000000000000..81a53566139323e02fb7986661f37f5e31846f5f
 --- /dev/null
 +++ b/stage_mgr_go/internal/parking/dialog_test.go
 @@ -0,0 +1,21 @@
@@ -26,14 +26,13 @@ index 0000000..81a5356
 +	}
 +}
 diff --git a/stage_mgr_go/internal/parking/parking.go b/stage_mgr_go/internal/parking/parking.go
-index 6cda138..cb0fc7d 100644
+index 93013f8cbb91be068c1d13403e5e31774d43b68e..396b38a811e773d4d3d635a85807cfd38da38ee8 100644
 --- a/stage_mgr_go/internal/parking/parking.go
 +++ b/stage_mgr_go/internal/parking/parking.go
-@@ -715,9 +715,19 @@ func move(h winapi.HWND, p winapi.Point) bool {
+@@ -726,13 +726,25 @@ func move(h winapi.HWND, p winapi.Point) bool {
  	return winapi.SetWindowPos(h, 0, p.X, p.Y, 0, 0, moveFlags)
  }
  
--// land is move for a window coming back onto the desktop (homeFlags).
 +// Classic dialogs rely on background erase, often painting just their child
 +// controls while parked. Let Windows discard the stale client bits and paint
 +// at the actual move, even when the owning thread processes it later.
@@ -45,25 +44,33 @@ index 6cda138..cb0fc7d 100644
 +	return homeFlags
 +}
 +
- func land(h winapi.HWND, p winapi.Point) bool {
+ // land is move for a window coming back onto the desktop, which with reframe
+ // works out its frame again (homeFlags).
+ func land(h winapi.HWND, p winapi.Point, reframe bool) bool {
+-	if !reframe {
+-		return move(h, p)
++	class := winapi.ClassName(h)
++	if !reframe && class != winapi.DialogClass {
++		return winapi.SetWindowPos(h, 0, p.X, p.Y, 0, 0, moveFlags)
+ 	}
 -	return winapi.SetWindowPos(h, 0, p.X, p.Y, 0, 0, homeFlags)
-+	return winapi.SetWindowPos(h, 0, p.X, p.Y, 0, 0, landingFlags(winapi.ClassName(h)))
++	return winapi.SetWindowPos(h, 0, p.X, p.Y, 0, 0, landingFlags(class))
  }
  
  // save writes the journal. Parking still works without it, only recovery
 diff --git a/stage_mgr_go/internal/winapi/window.go b/stage_mgr_go/internal/winapi/window.go
-index c3c0f71..a596864 100644
+index 1c6581ed292c56e92eb131304024661f739862a9..3d4befa7e6e24e4f688545da305dcae49484d1b1 100644
 --- a/stage_mgr_go/internal/winapi/window.go
 +++ b/stage_mgr_go/internal/winapi/window.go
-@@ -62,6 +62,7 @@ const (
- 	SwpNoOwnerZOrder  = 0x0200
+@@ -63,6 +63,7 @@ const (
  	SwpAsyncWindowPos = 0x4000
  	SwpFrameChanged   = 0x0020
+ 	SwpShowWindow     = 0x0040
 +	SwpNoCopyBits     = 0x0100
  
  	HwndTop       HWND = 0
  	HwndTopmost   HWND = ^HWND(0)     // -1
-@@ -293,11 +294,18 @@ func ShowNoActivate(h HWND) { procShowWindowAsync.Call(uintptr(h), swShowNoActiv
+@@ -291,11 +292,18 @@ func ShowNoActivate(h HWND) { procShowWindowAsync.Call(uintptr(h), swShowNoActiv
  func Hide(h HWND)           { procShowWindow.Call(uintptr(h), swHide) }
  func Minimize(h HWND)       { procShowWindowAsync.Call(uintptr(h), swMinimize) }
  

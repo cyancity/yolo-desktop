@@ -1,0 +1,274 @@
+diff --git a/stage_mgr_go/internal/app/app.go b/stage_mgr_go/internal/app/app.go
+index b31f759bb85a420ed6a013beccdacb3e3fa29ecf..3dae4b13c8e8b65cb3012e8d80623bcc529f4445 100644
+--- a/stage_mgr_go/internal/app/app.go
++++ b/stage_mgr_go/internal/app/app.go
+@@ -655,7 +655,7 @@ func (a *App) parkOn(d *display, w catalog.Window) bool {
+ 	if winapi.MonitorFromRect(winapi.WindowRect(w.HWND)) != d.mon.Handle {
+ 		return false
+ 	}
+-	return a.park.Park(w.HWND)
++	return a.park.ParkWindow(w)
+ }
+ 
+ type pendingPark struct {
+diff --git a/stage_mgr_go/internal/app/autohide.go b/stage_mgr_go/internal/app/autohide.go
+index dbe81c5d027fa171ba9f5e29f7949696bb077b68..293a4f073ded30a670e537d0c728a72f6715ac68 100644
+--- a/stage_mgr_go/internal/app/autohide.go
++++ b/stage_mgr_go/internal/app/autohide.go
+@@ -36,7 +36,15 @@ func (a *App) hidesSidebar(h winapi.HWND) bool {
+ 		return false
+ 	}
+ 	pid, _ := winapi.ProcessID(h)
+-	if exe := winapi.ProcessPath(pid); exe != "" && a.settings.Companion(exe) {
++	// Location events fire throughout a resize. A listed app already
++	// has an identity for this HWND and process.
++	exe := ""
++	if w, ok := a.listed(h); ok && w.HostPID == pid && w.PID == pid {
++		exe = w.Exe
++	} else {
++		exe = winapi.ProcessPath(pid)
++	}
++	if exe != "" && a.settings.Companion(exe) {
+ 		return true
+ 	}
+ 	full := winapi.MonitorInfo(winapi.MonitorFromWindow(h)).Monitor
+diff --git a/stage_mgr_go/internal/app/handoff_test.go b/stage_mgr_go/internal/app/handoff_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..876224e9c6036a72b2bad887da4470da05a48c1f
+--- /dev/null
++++ b/stage_mgr_go/internal/app/handoff_test.go
+@@ -0,0 +1,44 @@
++package app
++
++import (
++	"github.com/e1roy/stage_manager_for_windows/internal/settings"
++	"github.com/e1roy/stage_manager_for_windows/internal/winapi"
++	"github.com/egoist/mygo/ui"
++	"testing"
++	"time"
++)
++
++func TestOnlyPrimaryAfterMonitorChange(t *testing.T) {
++	a := &App{settings: settings.Default()}
++	p := newDisplay(winapi.Monitor{Device: "display2", Primary: true})
++	q := newDisplay(winapi.Monitor{Device: "display1"})
++	a.displays = []*display{q, p}
++	if !a.live(p) || a.live(q) {
++		t.Fatal("followed screen order instead of primary")
++	}
++	p.mon.Primary, q.mon.Primary = false, true
++	if a.live(p) || !a.live(q) {
++		t.Fatal("stale primary")
++	}
++}
++
++func TestLensReleasesNeighbours(t *testing.T) {
++	s, _, tt := testStrip(t)
++	move := func(p ui.Point) {
++		tt.MoveTo(p)
++		tt.Frame()
++		tt.Frame()
++		tt.Advance(time.Second)
++		tt.Frame()
++	}
++	move(centerPt(s.d.layout.cards[1]))
++	above := s.d.cards[s.d.sets[0].key].an
++	focused := s.d.cards[s.d.sets[1].key].an
++	if focused.lift.Peek() <= 1 || above.lift.Peek() >= 1 || above.push.Peek() >= 0 {
++		t.Fatal(focused.lift.Peek(), above.lift.Peek(), above.push.Peek())
++	}
++	move(ui.Point{X: 1, Y: 1})
++	if focused.lift.Peek() != 1 || above.lift.Peek() != 1 || above.push.Peek() != 0 {
++		t.Fatal("hover left a card displaced")
++	}
++}
+diff --git a/stage_mgr_go/internal/parking/identity.go b/stage_mgr_go/internal/parking/identity.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..918e2f7e32f65ea431171c4f3a559de02586317c
+--- /dev/null
++++ b/stage_mgr_go/internal/parking/identity.go
+@@ -0,0 +1,12 @@
++package parking
++
++import "github.com/e1roy/stage_manager_for_windows/internal/catalog"
++
++// A hosted app or a popup from a different process must not inherit the
++// compatibility policy of the catalog entry.
++func parkingExe(w catalog.Window, pid uint32) string {
++	if pid == 0 || pid != w.HostPID || pid != w.PID {
++		return ""
++	}
++	return w.Exe
++}
+diff --git a/stage_mgr_go/internal/parking/identity_test.go b/stage_mgr_go/internal/parking/identity_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..e27ed310d07727065bf3e2d1bf7a91d7f2d97f8b
+--- /dev/null
++++ b/stage_mgr_go/internal/parking/identity_test.go
+@@ -0,0 +1,20 @@
++package parking
++
++import (
++	"github.com/e1roy/stage_manager_for_windows/internal/catalog"
++	"testing"
++)
++
++func TestCachedParkingIdentity(t *testing.T) {
++	w := catalog.Window{Exe: "Codex.exe", HostPID: 42, PID: 42}
++	if !prefersMinimizePark("Chrome_WidgetWin_1", parkingExe(w, 42)) {
++		t.Fatal("lost native minimize")
++	}
++	if parkingExe(w, 43) != "" || parkingExe(w, 0) != "" {
++		t.Fatal("stale process")
++	}
++	w.HostPID = 43
++	if parkingExe(w, 43) != "" || parkingExe(w, 42) != "" {
++		t.Fatal("hosted app")
++	}
++}
+diff --git a/stage_mgr_go/internal/parking/parking.go b/stage_mgr_go/internal/parking/parking.go
+index 5a5c5efc7a85a38b11ee42a2dcdf87da3661bf3f..afddd56c64ff14ac7c329d409014513b61f75002 100644
+--- a/stage_mgr_go/internal/parking/parking.go
++++ b/stage_mgr_go/internal/parking/parking.go
+@@ -61,6 +61,7 @@ const (
+ )
+ 
+ type parked struct {
++	exe         string       // catalog identity for this parking cycle only, never journaled
+ 	pid         uint32       // owner process of this HWND, including ApplicationFrameHost
+ 	Home        winapi.Rect  // the window rectangle it had on the desktop
+ 	Spot        winapi.Point // where it waits
+@@ -151,7 +152,12 @@ func (s *Service) Home(h winapi.HWND) (winapi.Rect, bool) {
+ }
+ 
+ // Park moves a window, and the dialogs it owns, off the desktop.
+-func (s *Service) Park(h winapi.HWND) bool {
++func (s *Service) Park(h winapi.HWND) bool { return s.ParkWindow(catalog.Window{HWND: h}) }
++
++// ParkWindow reuses the catalog identity. Never open a process to read
++// its image on the animation thread, including retries and owned popups.
++func (s *Service) ParkWindow(w catalog.Window) bool {
++	h := w.HWND
+ 	if s.closed {
+ 		s.logf("park %x %q refused: quitting", h, winapi.Title(h))
+ 		return false
+@@ -160,7 +166,7 @@ func (s *Service) Park(h winapi.HWND) bool {
+ 		return false
+ 	}
+ 	from := winapi.WindowRect(h)
+-	if !s.parkOne(h, 0, alone) {
++	if !s.parkOne(h, 0, w, alone) {
+ 		return false
+ 	}
+ 	// The windows it owns, the shadow some apps draw it in among them, wait
+@@ -179,7 +185,7 @@ func (s *Service) Park(h winapi.HWND) bool {
+ 		}
+ 		for _, o := range catalog.OwnedWindows(h) {
+ 			if !s.IsParked(o) {
+-				s.parkOne(o, h, along)
++				s.parkOne(o, h, w, along)
+ 			}
+ 		}
+ 	}
+@@ -495,7 +501,7 @@ func (s *Service) Rehome(h winapi.HWND, home winapi.Rect) {
+ 			// One home for a peek goes to its new spot as it is
+ 			// lowered.
+ 			if !s.lifted[w] {
+-				move(w, q.Spot)
++				move(w, q.Spot, q.exe)
+ 			}
+ 		}
+ 		s.parked[w] = q
+@@ -525,7 +531,7 @@ func (s *Service) Lift(h winapi.HWND) {
+ func (s *Service) Lower() {
+ 	for w := range s.lifted {
+ 		if p, ok := s.parked[w]; ok {
+-			move(w, p.Spot)
++			move(w, p.Spot, p.exe)
+ 			p.At = time.Now()
+ 			s.parked[w] = p
+ 		}
+@@ -599,7 +605,7 @@ func (s *Service) CorrectMaximized(h winapi.HWND) bool {
+ 	}
+ 	if p.retriedZoom {
+ 		pid, _ := winapi.ProcessID(h)
+-		if pid == 0 || !browserFallback(winapi.ProcessPath(pid), time.Since(p.At), p.Home, winapi.WindowRect(h)) ||
++		if pid == 0 || pid != p.pid || !browserFallback(p.exe, time.Since(p.At), p.Home, winapi.WindowRect(h)) ||
+ 			catalog.RootOwner(winapi.Foreground()) == h {
+ 			return false
+ 		}
+@@ -652,9 +658,9 @@ func (s *Service) CollectEscaped() []winapi.HWND {
+ 			// An app may adjust its bounds again after the initial move.
+ 			// Retry only while it is still parked and partly visible.
+ 			if !p.retriedEdge && winapi.OnAnyMonitor(r) && winapi.IsWindowVisible(h) &&
+-				h != winapi.Foreground() && parkFlags(h)&winapi.SwpNoSendChanging != 0 {
++				h != winapi.Foreground() && parkFlags(h, p.exe)&winapi.SwpNoSendChanging != 0 {
+ 				p.retriedEdge = true
+-				if move(h, p.Spot) {
++				if move(h, p.Spot, p.exe) {
+ 					p.At = time.Now()
+ 					s.parked[h] = p
+ 					continue
+@@ -836,7 +842,7 @@ func prefersMinimizePark(class, exe string) bool {
+ 
+ // parkOne moves a window to the spot place picks for it from where it is,
+ // to come back to the home place picks.
+-func (s *Service) parkOne(h, owner winapi.HWND, place func(r winapi.Rect) (home winapi.Rect, spot winapi.Point)) bool {
++func (s *Service) parkOne(h, owner winapi.HWND, w catalog.Window, place func(r winapi.Rect) (home winapi.Rect, spot winapi.Point)) bool {
+ 	if !winapi.IsWindow(h) || winapi.IsIconic(h) {
+ 		s.logf("park %x %q refused: minimized or gone", h, winapi.Title(h))
+ 		return false
+@@ -850,21 +856,22 @@ func (s *Service) parkOne(h, owner winapi.HWND, place func(r winapi.Rect) (home
+ 	}
+ 	home, spot := place(r)
+ 	pid, _ := winapi.ProcessID(h)
+-	if pid == 0 || (owner == 0 && s.Manages != nil && !s.Manages(home)) {
++	if pid == 0 || (owner == 0 && w.HostPID != 0 && pid != w.HostPID) || (owner == 0 && s.Manages != nil && !s.Manages(home)) {
+ 		return false
+ 	}
+-	if owner == 0 && prefersMinimizePark(winapi.ClassName(h), winapi.ProcessPath(pid)) {
+-		s.parked[h] = parked{pid: pid, Home: home, Spot: spot, Owner: 0, At: time.Now(), browserPID: pid}
++	exe := parkingExe(w, pid)
++	if owner == 0 && prefersMinimizePark(winapi.ClassName(h), exe) {
++		s.parked[h] = parked{pid: pid, exe: exe, Home: home, Spot: spot, Owner: 0, At: time.Now(), browserPID: pid}
+ 		winapi.SetTransitionsDisabled(h, true)
+ 		winapi.Minimize(h)
+ 		s.logf("park %x %q via native minimize home %v", h, winapi.Title(h), home)
+ 		return true
+ 	}
+ 	frame := winapi.FrameSize(h)
+-	if !move(h, spot) {
++	if !move(h, spot, exe) {
+ 		return false
+ 	}
+-	s.parked[h] = parked{pid: pid, Home: home, Spot: spot, Owner: owner, At: time.Now(), Frame: frame}
++	s.parked[h] = parked{pid: pid, exe: exe, Home: home, Spot: spot, Owner: owner, At: time.Now(), Frame: frame}
+ 	s.logf("park %x %q from %v home %v spot %v owner %x", h, winapi.Title(h), r, home, spot, owner)
+ 	return true
+ }
+@@ -899,12 +906,11 @@ func spotFor(home winapi.Rect) winapi.Point {
+ // QQ Music clamps WM_WINDOWPOSCHANGING to leave 100 pixels visible.
+ // Skip that message only for its off-screen moves. Returning to the stage
+ // must still let the app negotiate its normal bounds.
+-func parkFlags(h winapi.HWND) uint32 {
++func parkFlags(h winapi.HWND, exe string) uint32 {
+ 	if winapi.ClassName(h) != "TXGuiFoundation" {
+ 		return moveFlags
+ 	}
+-	pid, _ := winapi.ProcessID(h)
+-	return musicParkFlags(winapi.ProcessPath(pid))
++	return musicParkFlags(exe)
+ }
+ 
+ func musicParkFlags(exe string) uint32 {
+@@ -915,8 +921,8 @@ func musicParkFlags(exe string) uint32 {
+ }
+ 
+ // move takes a window to p, keeping its place in the z-order.
+-func move(h winapi.HWND, p winapi.Point) bool {
+-	return winapi.SetWindowPos(h, 0, p.X, p.Y, 0, 0, parkFlags(h))
++func move(h winapi.HWND, p winapi.Point, exe string) bool {
++	return winapi.SetWindowPos(h, 0, p.X, p.Y, 0, 0, parkFlags(h, exe))
+ }
+ 
+ // Classic dialogs rely on background erase, often painting just their child
