@@ -1,8 +1,8 @@
 diff --git a/stage_mgr_go/internal/app/app.go b/stage_mgr_go/internal/app/app.go
-index 766ddd4b5db1fdd68e5c16eb29a24f82a5d1a4f8..79af798a669739550c39bcdce59cae03fb86edc1 100644
+index 5e5c187fe1d8dfb7e7bd32f9349ad9f7e104ae70..1ca6ec9e28506ca3bbb49affa62de6124eb7c657 100644
 --- a/stage_mgr_go/internal/app/app.go
 +++ b/stage_mgr_go/internal/app/app.go
-@@ -220,6 +220,7 @@ type App struct {
+@@ -223,6 +223,7 @@ type App struct {
  	// thread of its own: a copy, replaced whole, never changed.
  	calmShared atomic.Pointer[map[winapi.HWND]bool]
  	// unhookMinButton gives the minimize button back to Windows (events.go).
@@ -11,7 +11,7 @@ index 766ddd4b5db1fdd68e5c16eb29a24f82a5d1a4f8..79af798a669739550c39bcdce59cae03
  	unhookWinDesktop func()
  	// unhookWinTab gives Win+Tab back to Task View, while the overview
 diff --git a/stage_mgr_go/internal/app/events.go b/stage_mgr_go/internal/app/events.go
-index 6078833d40f24aebd386f6b13b053a602310a057..f37e176ec0db5de296b6110b0be20c40220593ae 100644
+index 230721f12309a1fb9e6a74eda8aec49e04a01c63..70491870ed48b739991214f6df3d5539e22a76e6 100644
 --- a/stage_mgr_go/internal/app/events.go
 +++ b/stage_mgr_go/internal/app/events.go
 @@ -39,6 +39,7 @@ func (a *App) hookEvents() {
@@ -22,7 +22,7 @@ index 6078833d40f24aebd386f6b13b053a602310a057..f37e176ec0db5de296b6110b0be20c40
  	a.syncWinDesktop()
  	a.syncMinButton()
  	a.syncWinTab()
-@@ -590,13 +591,7 @@ func (a *App) onForeground(h winapi.HWND) {
+@@ -706,13 +707,7 @@ func (a *App) onForeground(h winapi.HWND) {
  	}
  	debugf("foreground %x %q at %v iconic=%v parked=%v", h, winapi.ClassName(h), winapi.WindowRect(h), winapi.IsIconic(h), a.park.IsParked(catalog.RootOwner(h)))
  	if catalog.IsDesktop(h) {
@@ -37,7 +37,7 @@ index 6078833d40f24aebd386f6b13b053a602310a057..f37e176ec0db5de296b6110b0be20c40
  		return
  	}
  	a.fg.h, a.fg.tries = h, 0
-@@ -612,13 +607,38 @@ func sameProcess(a, b winapi.HWND) bool {
+@@ -728,13 +723,38 @@ func sameProcess(a, b winapi.HWND) bool {
  	return pa != 0 && pa == pb
  }
  
@@ -82,10 +82,10 @@ index 6078833d40f24aebd386f6b13b053a602310a057..f37e176ec0db5de296b6110b0be20c40
  	if d == nil || !a.managed(d) || d.model.Empty() {
  		return nil
 diff --git a/stage_mgr_go/internal/app/flights.go b/stage_mgr_go/internal/app/flights.go
-index 9f8f2fc60259f95368f91a07322298f955e81a9a..3413d00791e9597ccdad93de55f2e573a658707e 100644
+index 94e7375c1f9be30162fe469b1c1cc61c70b196dd..1ea68df619d2a7563c7dd57f1f1c02e46802af8c 100644
 --- a/stage_mgr_go/internal/app/flights.go
 +++ b/stage_mgr_go/internal/app/flights.go
-@@ -529,11 +529,12 @@ func (f *flights) cardPoses(d *display, ws []catalog.Window, live bool) map[wina
+@@ -698,11 +698,12 @@ func (f *flights) cardPoses(d *display, ws []catalog.Window, live bool) map[wina
  	l, _ := s.restingLayout()
  	rest, _ := cardTilts(f.a.settings.Tilt)
  	for i, set := range d.sets {
@@ -98,7 +98,7 @@ index 9f8f2fc60259f95368f91a07322298f955e81a9a..3413d00791e9597ccdad93de55f2e573
 -		card := l.cards[i]
  		for j, r := range set.stack(card, right) {
  			if h := set.windows[j].HWND; want[h] {
- 				x, y, w, ht := s.toScreen(lifted(card, r, lift, right))
+ 				x, y, w, ht := s.toScreen(s.seated(card, r, lift, tilt))
 diff --git a/stage_mgr_go/internal/app/lens.go b/stage_mgr_go/internal/app/lens.go
 new file mode 100644
 index 0000000000000000000000000000000000000000..48208b3dbe4132797a5edc58fb7ec5d84fd44688
@@ -175,19 +175,19 @@ index 0000000000000000000000000000000000000000..68b7dec1939bc769ae048cf8303d4e1f
 +	}
 +}
 diff --git a/stage_mgr_go/internal/app/stripview.go b/stage_mgr_go/internal/app/stripview.go
-index 933019e16f9878619320f65e480c98a28e08585b..1d1ecd65e20ce9813869b1d3954f72650eb0ee42 100644
+index 64895a3ae0dcd9fc58307bd655178a440c078037..98994ba94c64554013b0ea435bf215806ea708fa 100644
 --- a/stage_mgr_go/internal/app/stripview.go
 +++ b/stage_mgr_go/internal/app/stripview.go
-@@ -584,7 +584,7 @@ type cardAnims struct {
+@@ -586,7 +586,7 @@ type cardAnims struct {
  	// edge put between it and the pointer, and shake how far a shake
  	// knocked it aside.
  	dx, dy, gap, shake *ui.Animated
 -	tilt, lift         *ui.Animated
 +	tilt, lift, push   *ui.Animated
  	// ghost is how far it is the stage's ghost, close and label how far
- 	// its close button and its name show, and mark its outline as the
- 	// stage last left.
-@@ -593,7 +593,7 @@ type cardAnims struct {
+ 	// its close button and its name show, mark its outline as the stage
+ 	// last left, and merge that as the card another goes into.
+@@ -595,7 +595,7 @@ type cardAnims struct {
  
  // offset is how far across and down the card shows from its slot.
  func (an *cardAnims) offset() (float32, float32) {
@@ -196,7 +196,7 @@ index 933019e16f9878619320f65e480c98a28e08585b..1d1ecd65e20ce9813869b1d3954f7265
  }
  
  // setByKey is the set of the card of key, nil for none.
-@@ -644,6 +644,7 @@ func (s *strip) cardRow(key string) {
+@@ -646,6 +646,7 @@ func (s *strip) cardRow(key string) {
  		shake: ui.NewAnimated(0, shakeSpring),
  		tilt:  ui.NewAnimated(tilt, cardTurn),
  		lift:  ui.NewAnimated(1, cardLift),
@@ -204,7 +204,7 @@ index 933019e16f9878619320f65e480c98a28e08585b..1d1ecd65e20ce9813869b1d3954f7265
  		ghost: ui.NewAnimated(b2f(g != nil && g.staged), ghostFade),
  		close: ui.NewAnimated(0, fadeQuick),
  		label: ui.NewAnimated(0, fadeQuick),
-@@ -669,7 +670,7 @@ func (s *strip) cardRow(key string) {
+@@ -672,7 +673,7 @@ func (s *strip) cardRow(key string) {
  			return s.boxes[key].H
  		}),
  		ui.LivePose(func() style.Transform {
@@ -213,7 +213,7 @@ index 933019e16f9878619320f65e480c98a28e08585b..1d1ecd65e20ce9813869b1d3954f7265
  		}),
  		ui.LiveOpacity(func() float32 { return an.in.Get() * an.shown.Get() }),
  	).Children(func() {
-@@ -677,7 +678,7 @@ func (s *strip) cardRow(key string) {
+@@ -680,7 +681,7 @@ func (s *strip) cardRow(key string) {
  	})
  	// The pointer resting where a card slides to, or from, finds it there.
  	ui.Watch(func() float32 {
@@ -222,7 +222,7 @@ index 933019e16f9878619320f65e480c98a28e08585b..1d1ecd65e20ce9813869b1d3954f7265
  	}, func(_, _ float32) { v.repoint() })
  }
  
-@@ -838,7 +839,10 @@ func (s *strip) cardBody(key string, an *cardAnims) {
+@@ -844,7 +845,10 @@ func (s *strip) cardBody(key string, an *cardAnims) {
  		v.soon(func() { shakeCard(an) })
  		st.shook = now
  	}
@@ -232,10 +232,10 @@ index 933019e16f9878619320f65e480c98a28e08585b..1d1ecd65e20ce9813869b1d3954f7265
 +		v.soon(v.redraw)
 +	}
  	// No switch follows a click on the stage's own card, so the pointer over
- 	// it neither turns nor lifts it, nor takes the pictures of its windows,
+ 	// it does not lift it, nor takes the pictures of its windows,
  	// which the user is in; held and moved, it is a card like the others.
-@@ -853,14 +857,16 @@ func (s *strip) cardBody(key string, an *cardAnims) {
- 		tilt = hoverTilt
+@@ -860,7 +864,11 @@ func (s *strip) cardBody(key string, an *cardAnims) {
+ 		tilt = dragTilt
  	}
  	v.aim(an.tilt, tilt, cardTurn)
 -	lift := float32(1)
@@ -244,9 +244,11 @@ index 933019e16f9878619320f65e480c98a28e08585b..1d1ecd65e20ce9813869b1d3954f7265
 +		lift, push = 1, 0
 +	}
 +	v.aim(an.push, push, cardSlide)
+ 	target := a.cardDrag.into(d)
+ 	merging, into := target != "" && st.dragging, target == key
  	switch {
- 	case held && !st.moved && !g.staged:
- 		lift = 0.96
+@@ -872,8 +880,6 @@ func (s *strip) cardBody(key string, an *cardAnims) {
+ 		lift = mergedLift
  	case st.dragging:
  		lift = 1.08
 -	case live:
@@ -255,10 +257,10 @@ index 933019e16f9878619320f65e480c98a28e08585b..1d1ecd65e20ce9813869b1d3954f7265
  	v.aim(an.lift, lift, cardLift)
  	if !st.dragging {
 diff --git a/stage_mgr_go/internal/i18n/zh_hans.go b/stage_mgr_go/internal/i18n/zh_hans.go
-index f9ac78e689f5794dc286644c218745121a37de0f..bc13a2a3a66cbb25327a5dac461fb5c96d7f6506 100644
+index 8e019163993c8086a94651216a2c3dae14ba34e1..00ac01c18a484f8558d056ee64eda2652ed4a01c 100644
 --- a/stage_mgr_go/internal/i18n/zh_hans.go
 +++ b/stage_mgr_go/internal/i18n/zh_hans.go
-@@ -84,8 +84,8 @@ var zhHans = Strings{
+@@ -85,8 +85,8 @@ var zhHans = Strings{
  	HideInactiveDesc:    "只有当前应用留在桌面上，其他应用收进侧边栏。关闭后侧边栏只列出它们。",
  	AutoHideSidebar:     "全屏和例外应用时自动隐藏侧边栏",
  	AutoHideSidebarDesc: "浮动侧边栏在全屏游戏或视频所在的显示器上，或在例外列表中的应用所在的显示器上会自动隐藏，不会遮住应用或抢走鼠标点击。该应用不再位于前台时侧边栏会恢复。",

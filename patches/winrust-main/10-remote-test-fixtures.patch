@@ -1,0 +1,64 @@
+diff --git a/common/src/mods.rs b/common/src/mods.rs
+index 6f92edca3919e5de67fc5524e57d33b69378c8bc..a6eb79b4194099115c7a842752b57ff009123944 100644
+--- a/common/src/mods.rs
++++ b/common/src/mods.rs
+@@ -238,7 +238,7 @@ mod tests {
+     /// The repository's catalog: every mod file is listed, every listed file exists and is a real mod (checked on every PR).
+     #[test]
+     fn repo_catalog_matches_files() {
+-        let d = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../mods");
++        let d = std::env::current_dir().unwrap().join("../mods");
+         let idx = parse_index(&std::fs::read_to_string(d.join("index.txt")).unwrap());
+         let mut files: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| (n.ends_with(".txt") || n.ends_with(".rhai")) && n != "index.txt" && n != "verified.txt").collect();
+         files.sort();
+diff --git a/common/src/store/mod.rs b/common/src/store/mod.rs
+index 130f9f56e09ad4f17a08415aca5f383903c5aa57..3d1474c1d862f4b13136810ac42241501a1348dd 100644
+--- a/common/src/store/mod.rs
++++ b/common/src/store/mod.rs
+@@ -364,7 +364,7 @@ permissions = ["network"]
+     /// An index without projects is fine too.
+     #[test]
+     fn repo_index_lines_are_well_formed() {
+-        let d = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../store");
++        let d = std::env::current_dir().unwrap().join("../store");
+         let text = std::fs::read_to_string(d.join("index.txt")).unwrap();
+         let lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).count();
+         let entries = parse_index(&text);
+diff --git a/plugins/topbar/src/main_tests.rs b/plugins/topbar/src/main_tests.rs
+index dceea691cb60ef65083616e4dbfc30b42d948d95..81afc3c1542721482e26fa1b08978ffd3b5d7dad 100644
+--- a/plugins/topbar/src/main_tests.rs
++++ b/plugins/topbar/src/main_tests.rs
+@@ -503,7 +503,7 @@ mod bar_tests {
+         let saved = LANG_LABEL.replace("ENG".to_string());
+         assert_eq!(lang_slot(), tray_grid::SYS_LANG_FULL);
+         LANG_LABEL.set("中".to_string());
+-        if !vert() { assert_eq!(lang_slot(), tray_grid::metrics().slot); }
++        if !vert() { assert_eq!(lang_slot(), if dock() { 28 } else { tray_grid::metrics().slot }); }
+         LANG_LABEL.set(saved);
+     }
+ 
+@@ -519,13 +519,21 @@ mod bar_tests {
+         set_opt(Opt::NoNet, 0);
+         set_opt(Opt::NoSound, 0);
+         let g = tray_grid::metrics();
++        // Dock groups Wi-Fi with sound and uses a dedicated IME slot.
++        let (net, vol, battery, end) = if dock() {
++            (0, 28, SYS_BAT_W + 8 + SYS_BAT_PCT, 2)
++        } else {
++            (g.wifi, g.vol, g.bat, g.end)
++        };
++        assert_eq!(net_slot(), net);
++        assert_eq!(vol_slot(), vol);
+         BAT.set((-1, false)); // a desktop: no battery in the group
+-        assert_eq!(sys_w(), sc(g.lang + g.wifi + g.vol + g.end));
++        assert_eq!(sys_w(), sc(g.lang + net + vol + end));
+         BAT.set((80, false));
+-        assert_eq!(sys_w(), sc(g.lang + g.wifi + g.vol + g.bat + g.end));
++        assert_eq!(sys_w(), sc(g.lang + net + vol + battery + end));
+         BAT.set((-1, false));
+         set_opt(Opt::NoNet, 1);
+-        assert_eq!(sys_w(), sc(g.lang + g.vol + g.end));
++        assert_eq!(sys_w(), sc(g.lang + vol + end));
+         set_opt(Opt::NoNet, 0);
+     }
+ 

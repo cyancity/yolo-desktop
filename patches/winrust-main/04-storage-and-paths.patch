@@ -12,10 +12,10 @@ index 473dd8c316f3fec27c88ea58107d2b378f1ee2e2..147d5c6892e65a89513ae5ec47794619
  
  /// The device path of the monitor that GDI display `gdi` (`\\.\DISPLAY2`, NUL-terminated) shows: the first active one, as a
 diff --git a/common/src/desktop.rs b/common/src/desktop.rs
-index b29b080a2cc1219b14c056e36ffd519b2e5d1b03..c4b14284706a6b1387b2e19fbd56d61abc6cc28a 100644
+index 4aca04353c5f2842c966d6094d6ab3ef2190d109..40264022e0b8c947ca0d8d95df0bc73af7b8d073 100644
 --- a/common/src/desktop.rs
 +++ b/common/src/desktop.rs
-@@ -229,7 +229,7 @@ fn on_primary(h: HWND) -> bool {
+@@ -244,7 +244,7 @@ fn on_primary(h: HWND) -> bool {
  /// primary monitor's desktop only (the bar's choice). The menu, the bar's corner and the touchpad always use every
  /// monitor.
  fn primary_marker() -> Option<PathBuf> {
@@ -38,7 +38,7 @@ index a3055c3b152ea40d80a97376697087aa0c22a094..101c0ddb90e1f7cd9c9cd9384bde170e
  
  /// The "Game" profile is on (rtaskmgr writes `game` as the first line of profile.txt).
 diff --git a/common/src/i18n.rs b/common/src/i18n.rs
-index 12fa443feba18f39c734c646ec14177b542f6edd..b84fb9f5c2d607e3418c1ccd7a49282ae7a0a398 100644
+index 941b78678724cad131adb6c9f6fc32fe29586558..3143f5bd6bd49518e08f239b13e9bdac0979f71f 100644
 --- a/common/src/i18n.rs
 +++ b/common/src/i18n.rs
 @@ -1,4 +1,4 @@
@@ -47,7 +47,7 @@ index 12fa443feba18f39c734c646ec14177b542f6edd..b84fb9f5c2d607e3418c1ccd7a49282a
  use std::{
      path::PathBuf,
      sync::atomic::{AtomicU8, AtomicU64, Ordering::Relaxed},
-@@ -99,10 +99,10 @@ pub(crate) fn file() -> Option<PathBuf> {
+@@ -103,10 +103,10 @@ pub(crate) fn file() -> Option<PathBuf> {
      // Debug builds and tests can isolate the file under WINRUST_TEST_ROOT; release builds always use Windows' ProgramData.
      if cfg!(debug_assertions) {
          if let Some(root) = std::env::var_os("WINRUST_TEST_ROOT") {
@@ -61,10 +61,10 @@ index 12fa443feba18f39c734c646ec14177b542f6edd..b84fb9f5c2d607e3418c1ccd7a49282a
  
  /// The current language at run time. In code that has unit tests use `lang!()` instead: it is always Russian under `cargo test`.
 diff --git a/common/src/lib.rs b/common/src/lib.rs
-index c85aa9ec1fbcd501d58d73f516170283d2d208d1..87e497718da09583bc1013c88dba788329566ce5 100644
+index 1c1404b57468816d66a252a5162ca76d40db2242..d3a68668fa20d960f90b2e8174189a36a461be49 100644
 --- a/common/src/lib.rs
 +++ b/common/src/lib.rs
-@@ -411,24 +411,26 @@ mod tests {
+@@ -444,24 +444,26 @@ mod tests {
              vec![real_pf_path.join(r"rust-settings\rust-settings.exe"), real_pf_path.join(r"rust-settings\rs-wallpaper.exe")]
          );
          assert_eq!(super::install::installed_components(), super::install::installed_components_in(&real_pf_path));
@@ -124,7 +124,7 @@ index 21f93fabd131b43390dd90f577861f8a2482f970..a2a1c42dd9fba76c74ae53b9a9da1e0f
  
  pub fn auto_on() -> bool {
 diff --git a/common/src/mods.rs b/common/src/mods.rs
-index 3206b90ac160f04b66f58ab786173b2cf58d9347..4f7e26464f713ee8163197f39b1066e341ceaf5a 100644
+index 0fb9c4e57e14221cfa6ebe492e715331090eb74b..6f92edca3919e5de67fc5524e57d33b69378c8bc 100644
 --- a/common/src/mods.rs
 +++ b/common/src/mods.rs
 @@ -22,7 +22,7 @@ pub enum Mod {
@@ -146,10 +146,10 @@ index 3206b90ac160f04b66f58ab786173b2cf58d9347..4f7e26464f713ee8163197f39b1066e3
  
  /// One widget's line kept to the limits: a text cut to `MAX_WIDGET_CHARS` characters, a drawn one (`parts`) to its own limits.
 diff --git a/common/src/search/rules.rs b/common/src/search/rules.rs
-index 25ffafd4a07295d90372d14fe5f7159a33741710..b559824b30a9f9a51b1ece50b82bebff8ec454db 100644
+index 6250ddecebddd4d47ecc3d07317d67e52f420400..e990f6c8fdf53029232ff336f53b4c97b46ebdfe 100644
 --- a/common/src/search/rules.rs
 +++ b/common/src/search/rules.rs
-@@ -59,7 +59,7 @@ pub fn parse_excludes(text: &str) -> Vec<Exclude> {
+@@ -67,7 +67,7 @@ pub fn parse_excludes(text: &str) -> Vec<Exclude> {
  }
  
  pub fn exclude_file() -> Option<PathBuf> {
@@ -158,7 +158,7 @@ index 25ffafd4a07295d90372d14fe5f7159a33741710..b559824b30a9f9a51b1ece50b82bebff
  }
  
  /// The user's exclusions, read on every search: a few lines, and an edit applies at once.
-@@ -107,7 +107,7 @@ pub fn request(q: &str, rules: &[&Exclude]) -> String {
+@@ -115,7 +115,7 @@ pub fn request(q: &str, rules: &[&Exclude]) -> String {
  
  /// Results the user pinned from the search card's right-click menu: %APPDATA%\WinRust\search-pins.txt, one path per line.
  pub fn pins_file() -> Option<PathBuf> {
@@ -168,12 +168,12 @@ index 25ffafd4a07295d90372d14fe5f7159a33741710..b559824b30a9f9a51b1ece50b82bebff
  
  pub fn pins() -> Vec<String> {
 diff --git a/common/src/settings/mod.rs b/common/src/settings/mod.rs
-index 1dafcf0d782164ab5a05bac9a46f3a1409e5e19a..6aec5ff6614b321c6d62f1e295a9aed5f40954f0 100644
+index 14093dff1d26e94de70889a18797769720dc5412..26b56b0fb290e6f3d6a74d03f62ec629a3af0209 100644
 --- a/common/src/settings/mod.rs
 +++ b/common/src/settings/mod.rs
-@@ -129,7 +129,7 @@ pub(crate) fn own_exe() -> Option<std::path::PathBuf> {
- /// `%APPDATA%\winrust-settings-native.txt`: when it exists, Win+I and every `ms-settings:` address open Windows' own
- /// Settings instead of rust-settings (the bar's "Win+I opens" choice).
+@@ -134,7 +134,7 @@ pub(crate) fn own_exe() -> Option<std::path::PathBuf> {
+ /// `%APPDATA%\winrust-settings-native.txt`: when it exists, the `shell.open_settings` shortcut (Win+I by default) opens
+ /// Windows' own Settings instead of rust-settings (the bar's "Win+I opens" choice). Buttons always open rust-settings.
  fn native_marker() -> Option<std::path::PathBuf> {
 -    std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join("winrust-settings-native.txt"))
 +    std::env::var_os("LOCALAPPDATA").map(|a| std::path::PathBuf::from(a).join(r"YoloDesktop\WinRust\winrust-settings-native.txt"))
@@ -181,7 +181,7 @@ index 1dafcf0d782164ab5a05bac9a46f3a1409e5e19a..6aec5ff6614b321c6d62f1e295a9aed5
  
  /// True when Windows' own Settings is chosen over rust-settings.
 diff --git a/common/src/shortcuts/store.rs b/common/src/shortcuts/store.rs
-index 6542419155eeeca1cf9fea4ef9e221e5f0c7efa7..73d472bd3ecd8f4bb19677e98302515813971045 100644
+index 6558e85e9ff0ae557c24bac3e5b9b32bf2632caa..b89a66d503490ff751b3e7abbf0052dd0a6e7ffb 100644
 --- a/common/src/shortcuts/store.rs
 +++ b/common/src/shortcuts/store.rs
 @@ -24,15 +24,14 @@ pub fn file() -> Option<PathBuf> {
@@ -203,10 +203,10 @@ index 6542419155eeeca1cf9fea4ef9e221e5f0c7efa7..73d472bd3ecd8f4bb19677e983025158
  
  /// Migrates `%APPDATA%\launcher-hotkey.txt` (including `off`) into `shortcuts.txt` once, then removes the old file.
 diff --git a/common/src/style/mod.rs b/common/src/style/mod.rs
-index d393ff563beddb9ad8afcfafb41731df80f47a93..14a4839e60252d3c95f1475df0ca77c65f2aa215 100644
+index 59b64527782225ceb2e69a621c1f9c5b0e807743..b8ba678b53d6172c52d1cffe5d6484ab861627fd 100644
 --- a/common/src/style/mod.rs
 +++ b/common/src/style/mod.rs
-@@ -157,6 +157,10 @@ impl Style {
+@@ -173,6 +173,10 @@ impl Style {
      }
      /// Dark text on a light background.
      pub fn light(self) -> bool {
@@ -214,11 +214,11 @@ index d393ff563beddb9ad8afcfafb41731df80f47a93..14a4839e60252d3c95f1475df0ca77c6
 +            let bg = colors[0];
 +            return 299 * (bg & 255) + 587 * ((bg >> 8) & 255) + 114 * ((bg >> 16) & 255) >= 128_000;
 +        }
-         matches!(self, Style::Road | Style::Win98 | Style::Win11Light | Style::Sakura) || (self == Style::Mac && mac_light())
+         matches!(self, Style::Road | Style::Win98 | Style::Win11Light | Style::Sakura) || (self == Style::Mac && mac_light()) || (self == Style::Caelestia && scheme::light())
      }
  }
 diff --git a/common/src/style/storage.rs b/common/src/style/storage.rs
-index 17a99e95d02c47e9d3a39fee2d1d8cab91fbfa3e..99f5761830bd2ebca71073789aebdcdbd917dfbe 100644
+index 8dae1004935c62ffcbec54f43a39a4b7672aca6f..aa69b486689cccb9993abc95d2da59e51513637d 100644
 --- a/common/src/style/storage.rs
 +++ b/common/src/style/storage.rs
 @@ -15,7 +15,7 @@ pub const SHARED_FILES: &[&str] = &[
@@ -231,7 +231,7 @@ index 17a99e95d02c47e9d3a39fee2d1d8cab91fbfa3e..99f5761830bd2ebca71073789aebdcdb
  
  /// %ProgramData%\WinRust\`name`.
 diff --git a/common/src/style/windows_looks.rs b/common/src/style/windows_looks.rs
-index 9981839de827488aed2c676a4579eaebb948a123..9f26ac462add8814a11056a4c531c70d7a96c891 100644
+index bb30206cbaee5b7aa2d772b5336bf33a8242c57d..3400004db02bbac04b4475eb907faa7f01c7ada4 100644
 --- a/common/src/style/windows_looks.rs
 +++ b/common/src/style/windows_looks.rs
 @@ -54,9 +54,14 @@ struct Selection {
@@ -265,7 +265,7 @@ index 9981839de827488aed2c676a4579eaebb948a123..9f26ac462add8814a11056a4c531c70d
      fn builtins_need_no_saved_looks_and_can_pair_with_one() {
          let day = WindowsLooks::builtin_key(Style::Win11Light);
 diff --git a/common/src/usage.rs b/common/src/usage.rs
-index 0df5103b6b754331616215c3ca3bc20b393bd18d..f3dd9fe5e6135b1f761886ff72462a0bd6a464b5 100644
+index b156b099a74e353514859ee05ce1357fd4d0b1a4..6af1fbccb73c3005ef5ab0159bf6d1c372253275 100644
 --- a/common/src/usage.rs
 +++ b/common/src/usage.rs
 @@ -14,7 +14,7 @@ const FILE: &str = "topbar-usage.txt";
@@ -365,10 +365,10 @@ index 744d59970dbb4adc36be1240527a87b5d2eb6db0..2395ebfc2d32e5c838aa0497fab9c67d
          assert_eq!(lang(), want);
          assert_eq!(Action::SearchOpen.label(), label);
 diff --git a/plugins/oxid-settings/src/accent.rs b/plugins/oxid-settings/src/accent.rs
-index d1b73a2065d717b399fdc46725828da8e504a20e..c6c07c98134225eb6813907c3c5ab692017a406d 100644
+index af23b2f37121dddc35bd2bbdae328331ca5f3bf2..e050d7057c7e3834f0df9c7777155b2a33f7f729 100644
 --- a/plugins/oxid-settings/src/accent.rs
 +++ b/plugins/oxid-settings/src/accent.rs
-@@ -20,7 +20,7 @@ pub(crate) fn hex(c: u32) -> Color {
+@@ -22,7 +22,7 @@ pub(crate) fn hex(c: u32) -> Color {
  }
  
  fn colors_path() -> Option<std::path::PathBuf> {
@@ -378,19 +378,19 @@ index d1b73a2065d717b399fdc46725828da8e504a20e..c6c07c98134225eb6813907c3c5ab692
  
  /// The accent now in colors.txt, if one is set.
 diff --git a/plugins/oxid-settings/src/main.rs b/plugins/oxid-settings/src/main.rs
-index ab38821e652c6b5a3919896bcf9a2762e0ad33b2..bfc2e06e745c822b55b0cb4feb221810a72b95ff 100644
+index 6d863030291531636fc6ea150bf760e59f2c39d5..22f4a7c8622b676f698474b7d89cda2e87a65bdf 100644
 --- a/plugins/oxid-settings/src/main.rs
 +++ b/plugins/oxid-settings/src/main.rs
 @@ -1,6 +1,6 @@
  //! Oxid's settings: a Liquid Glass dock for WinRust. Drawn with rust-glass over the user's wallpaper.
  //!
--//! Every change is written at once to %ProgramData%\WinRust (glass.txt, icon-size.txt and the accent in colors.txt);
-+//! Every change is written at once to %LOCALAPPDATA%\YoloDesktop\WinRust (glass.txt, icon-size.txt and the accent in colors.txt);
- //! the bar re-reads those files every second and repaints, so the dock changes while the slider moves.
+-//! Changes are debounced (~140 ms trailing) before writing to %ProgramData%\WinRust (glass.txt, icon-size.txt and the
++//! Changes are debounced (~140 ms trailing) before writing to %LOCALAPPDATA%\YoloDesktop\WinRust (glass.txt, icon-size.txt and the
+ //! accent in colors.txt) and flushed immediately on window close, welcome Done, or bar switch; the bar re-reads them.
  //!
  //!   oxid-settings --welcome             opens on the welcome page (the bar does this once, after a first install)
 diff --git a/plugins/rtaskmgr-win32/src/boost/mod.rs b/plugins/rtaskmgr-win32/src/boost/mod.rs
-index 5e2c41c63f9ef8a9ce14ab64a8556f07f0bd8ee0..ffac69dea12f5c7721de7f0f29f6fb0ce1a6fe25 100644
+index 9f6a9cfb33c539878e6b774c00305594c77753a4..819ee11dd2357963ac19989650c5e0fe4442573c 100644
 --- a/plugins/rtaskmgr-win32/src/boost/mod.rs
 +++ b/plugins/rtaskmgr-win32/src/boost/mod.rs
 @@ -114,7 +114,7 @@ fn program_files() -> PathBuf {
@@ -403,10 +403,10 @@ index 5e2c41c63f9ef8a9ce14ab64a8556f07f0bd8ee0..ffac69dea12f5c7721de7f0f29f6fb0c
  
  fn topbar_installed() -> bool {
 diff --git a/plugins/rtaskmgr-win32/src/store.rs b/plugins/rtaskmgr-win32/src/store.rs
-index 00b4aef3d5c3abf69c6d7c953c4c960903213af1..9fa6c7067e90cec1da90596cc7b829b8e3e6e884 100644
+index 97081960e33af083fe68c45d5a36a3cd955b0f90..73d34fe6a748ee4a5e223fbb7b0a69d579f3a124 100644
 --- a/plugins/rtaskmgr-win32/src/store.rs
 +++ b/plugins/rtaskmgr-win32/src/store.rs
-@@ -83,7 +83,7 @@ impl Default for Settings {
+@@ -88,7 +88,7 @@ impl Default for Settings {
  
  pub fn dir() -> PathBuf {
      let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
@@ -429,10 +429,10 @@ index e241f372d056a97064fa8955fc5c65158b93f398..0c98ea2ef37e1e55ee01a4dcc942ee6a
          *LIST.lock().unwrap() = days;
      });
 diff --git a/plugins/topbar/src/fly/tiles.rs b/plugins/topbar/src/fly/tiles.rs
-index 32da1895c9ee6a9d5dabf03ce172aff123bff1b6..722460338828922466c523006d8c49c35cc70103 100644
+index 88ca03d8a691a6224b48679bb93caaf4b203fb52..17ba28ab3f6a202f894d76d9da4f900a5b75a50a 100644
 --- a/plugins/topbar/src/fly/tiles.rs
 +++ b/plugins/topbar/src/fly/tiles.rs
-@@ -77,7 +77,7 @@ pub(super) unsafe fn spinner(dc: HDC, b: RECT, color: u32, angle: f32) {
+@@ -80,7 +80,7 @@ pub(super) unsafe fn spinner(dc: HDC, b: RECT, color: u32, angle: f32) {
  
  pub(super) fn order_file() -> std::path::PathBuf {
      // the glass style's panel has places of two kinds, so its order is its own
@@ -442,7 +442,7 @@ index 32da1895c9ee6a9d5dabf03ce172aff123bff1b6..722460338828922466c523006d8c49c3
  
  // ---------- the Control Center of the glass style ----------
 diff --git a/plugins/topbar/src/options.rs b/plugins/topbar/src/options.rs
-index ec8f0b8a8d63b1e334d42e9210195350a8e8e97f..c22c3ac8165d0e341936c5538b0c6f18eada191a 100644
+index 2548e7cb6daa92d1a73a14e2e893783140b25466..08c73b2a0f042ac6de43625da62af8d1e8ebeb78 100644
 --- a/plugins/topbar/src/options.rs
 +++ b/plugins/topbar/src/options.rs
 @@ -9,7 +9,7 @@ pub(crate) use bar_style::*;
@@ -455,7 +455,7 @@ index ec8f0b8a8d63b1e334d42e9210195350a8e8e97f..c22c3ac8165d0e341936c5538b0c6f18
  
  fn read_opt_file(name: &str) -> Option<u32> {
 diff --git a/plugins/topbar/src/power.rs b/plugins/topbar/src/power.rs
-index 756bfb290211b0928204b7210f14df52f6eaa5e0..32e106510723d73d827ea2fc07896539c0e5b835 100644
+index 37ef22517c9dd9507322d8b25ae0775402d6daf7..eae4ac57ee46babcc9463af5bd8634d3d3ec9e97 100644
 --- a/plugins/topbar/src/power.rs
 +++ b/plugins/topbar/src/power.rs
 @@ -31,7 +31,7 @@ mod tests {
@@ -468,7 +468,7 @@ index 756bfb290211b0928204b7210f14df52f6eaa5e0..32e106510723d73d827ea2fc07896539
              let _ = std::fs::remove_dir_all(&profile);
              assert!(result.status.success() && String::from_utf8_lossy(&result.stdout).contains("1 passed"),
 diff --git a/plugins/topbar/src/rem.rs b/plugins/topbar/src/rem.rs
-index 8cbd83144c18756756a82d440b27f7ca43822c17..b09c93134cfcb1464c725e88efc174d27c1f3c4a 100644
+index ee4300178e072d3fac9dc34ab4de1ee304631e9f..c96fbdfaf757dfca1ad1a647b9d4908269b28831 100644
 --- a/plugins/topbar/src/rem.rs
 +++ b/plugins/topbar/src/rem.rs
 @@ -40,7 +40,7 @@ static SAVED: AtomicBool = AtomicBool::new(true); // LIST holds nothing that the
@@ -481,7 +481,7 @@ index 8cbd83144c18756756a82d440b27f7ca43822c17..b09c93134cfcb1464c725e88efc174d2
  
  /// None: the file is there but cannot be read, so it must not be replaced.
 diff --git a/plugins/topbar/src/settings/clock_format.rs b/plugins/topbar/src/settings/clock_format.rs
-index 94faa723145b88c7bbf3ea9e64b22a6668f37403..6b89afaa3e6836873c2027f3a652e59b9afb33a9 100644
+index 5da11fba6d1e53fc12c101acbdf44d401111fa51..80eabf0aee5f90a65c54cf4f08ee3e42b4f044a3 100644
 --- a/plugins/topbar/src/settings/clock_format.rs
 +++ b/plugins/topbar/src/settings/clock_format.rs
 @@ -18,7 +18,7 @@ thread_local! {
@@ -494,10 +494,10 @@ index 94faa723145b88c7bbf3ea9e64b22a6668f37403..6b89afaa3e6836873c2027f3a652e59b
  
  fn load() -> Format {
 diff --git a/plugins/topbar/src/settings/mod.rs b/plugins/topbar/src/settings/mod.rs
-index 2883e7936e926b9a34de7cc4f0bfe70e2084b505..9f771372e70f182ba0608fd9fbdf41fbff3b433e 100644
+index bed104c5dcd7a5140bf1dd5c356fbe348279f0aa..3e9719f192548278c4bd733293989c0db3205c79 100644
 --- a/plugins/topbar/src/settings/mod.rs
 +++ b/plugins/topbar/src/settings/mod.rs
-@@ -255,6 +255,14 @@ pub(crate) fn size_name(n: u8) -> &'static str {
+@@ -264,6 +264,14 @@ pub(crate) fn size_name(n: u8) -> &'static str {
      }
  }
  
@@ -512,20 +512,20 @@ index 2883e7936e926b9a34de7cc4f0bfe70e2084b505..9f771372e70f182ba0608fd9fbdf41fb
  /// Repaints the bar in the new look; `moved` = its place or size may have changed too.
  pub(crate) unsafe fn relook(moved: bool) {
      let bar = BAR.load(Relaxed) as HWND;
-@@ -274,7 +282,7 @@ pub(crate) unsafe fn apply_opacity(hwnd: HWND) {
+@@ -283,7 +291,7 @@ pub(crate) unsafe fn apply_opacity(hwnd: HWND) {
      if !GetPropW(hwnd, crate::wide("liquid").as_ptr()).is_null() {
          return;
      }
--    layer(hwnd, i18n::style::bar_opacity() < 100);
-+    layer(hwnd, i18n::style::bar_opacity() < 100 || (dock() && hwnd == BAR.load(Relaxed) as HWND));
+-    layer(hwnd, crate::paint::bar_alpha_for(hwnd) < 255);
++    layer(hwnd, crate::paint::bar_alpha_for(hwnd) < 255 || (dock() && hwnd == BAR.load(Relaxed) as HWND));
  }
  
  fn pct(v: impl std::fmt::Display) -> String {
 diff --git a/plugins/topbar/src/settings/reset.rs b/plugins/topbar/src/settings/reset.rs
-index 2efaa9f4432a96d8fca74fe340a0ae9c4a1b82b8..5d20063a4e89077e4a8a682967ea8e9f63b3a75e 100644
+index 32b97c5dcf052c991b3741bb21d3f04ed387944f..e5ca8390218c4b7dc2a16f8196e0675771b10d36 100644
 --- a/plugins/topbar/src/settings/reset.rs
 +++ b/plugins/topbar/src/settings/reset.rs
-@@ -68,7 +68,7 @@ pub(super) unsafe fn reset_section(h: HWND, s: usize) {
+@@ -69,7 +69,7 @@ pub(super) unsafe fn reset_section(h: HWND, s: usize) {
          }
          7 => {
              // the default is Windows' own display language: the choice file goes away, the reload follows Windows
@@ -535,16 +535,14 @@ index 2efaa9f4432a96d8fca74fe340a0ae9c4a1b82b8..5d20063a4e89077e4a8a682967ea8e9f
              }
              i18n::reload_lang();
 diff --git a/plugins/topbar/src/settings/rows_look.rs b/plugins/topbar/src/settings/rows_look.rs
-index 98bb7560da270d414faf347b137a48d21396d382..eca344cac29a1fd29cc5fdc07598909c907833e1 100644
+index e3e203d586913f7b9d357a5af4f9d1724ea71e56..3281ad25e8eed17aa0ded85dc26e31e37486ba92 100644
 --- a/plugins/topbar/src/settings/rows_look.rs
 +++ b/plugins/topbar/src/settings/rows_look.rs
-@@ -57,8 +57,19 @@ pub(super) unsafe fn theme_rows() -> Vec<Row> {
-     }
-     v.push(head(t!("Прозрачность", "Transparency", ar: "الشفافية", ja: "透明度", pt: "Transparência", zh: "透明度", es: "Transparencia", de: "Transparenz", fr: "Transparence", tr: "Saydamlık", tw: "透明度", ko: "투명도", uk: "Прозорість")));
+@@ -59,7 +59,18 @@ pub(super) unsafe fn theme_rows() -> Vec<Row> {
+     v.push(head(t!("Прозрачность", "Transparency", ar: "الشفافية", ja: "透明度", pt: "Transparência", zh: "透明度", es: "Transparencia", de: "Transparenz", fr: "Transparence", tr: "Saydamlık", tw: "透明度", ko: "투명도", uk: "Прозорість", pl: "Przezroczystość")));
      let opts: Vec<_> = st::OPACITIES.into_iter().map(|v| (v, pct(v))).collect();
--    v.push(choice(t!("Непрозрачность панели", "Bar opacity", ar: "عتامة الشريط", ja: "バーの不透明度", pt: "Opacidade da barra", zh: "任务栏不透明度", es: "Opacidad de la barra", de: "Deckkraft der Leiste", fr: "Opacité de la barre", tr: "Çubuk opaklığı", tw: "工作列不透明度", ko: "작업 표시줄 불투명도", uk: "Непрозорість панелі"), &opts, st::bar_opacity(), |v| {
+     v.push(choice(t!("Непрозрачность панели", "Bar opacity", ar: "عتامة الشريط", ja: "バーの不透明度", pt: "Opacidade da barra", zh: "任务栏不透明度", es: "Opacidad de la barra", de: "Deckkraft der Leiste", fr: "Opacité de la barre", tr: "Çubuk opaklığı", tw: "工作列不透明度", ko: "작업 표시줄 불투명도", uk: "Непрозорість панелі", pl: "Krycie paska"), &opts, st::bar_opacity(), |v| {
 -        st::set_bar_opacity(v);
-+    v.push(choice(t!("Непрозрачность панели", "Bar opacity", ja: "バーの不透明度", pt: "Opacidade da barra", zh: "任务栏不透明度", es: "Opacidad de la barra", de: "Deckkraft der Leiste", fr: "Opacité de la barre", tr: "Çubuk opaklığı", tw: "工作列不透明度", ko: "작업 표시줄 불투명도", uk: "Непрозорість панелі"), &opts, st::bar_opacity(), |v| {
 +        if crate::island::personal::prefs().enabled && st::following_windows() {
 +            // Adjust just the selected template without leaving Follow Windows.
 +            let names = st::windows_looks();
@@ -559,12 +557,12 @@ index 98bb7560da270d414faf347b137a48d21396d382..eca344cac29a1fd29cc5fdc07598909c
 +        }
          relook(false);
      }));
-     v.push(toggle(t!("Прозрачный фон превью окон", "Transparent preview background", ja: "プレビューの背景を透過", pt: "Fundo transparente nas prévias", zh: "透明预览背景", es: "Fondo transparente de la vista previa", tw: "視窗預覽透明背景", uk: "Прозорий фон попереднього перегляду вікон", ar: "خلفية معاينة شفافة", fr: "Fond transparent des aperçus", de: "Transparenter Hintergrund der Vorschau", tr: "Saydam önizleme arka planı"), opt(Opt::PreviewGlass) != 0, || flip(Opt::PreviewGlass)));
+     v.push(toggle(t!("Непрозрачная панель при развёрнутом окне", "Opaque when a window is maximized", ar: "معتمة عند تكبير نافذة", ja: "ウィンドウ最大化時は不透明にする", pt: "Opaca com janela maximizada", zh: "窗口最大化时不透明", cs: "Neprůhledná při maximalizovaném okně", es: "Opaca al maximizar una ventana", de: "Deckend bei maximiertem Fenster", fr: "Opaque lorsqu’une fenêtre est agrandie", tr: "Pencere ekranı kapladığında opak", tw: "視窗最大化時不透明", ko: "창이 최대화되면 불투명하게", uk: "Непрозора панель при розгорнутому вікні", pl: "Nieprzezroczysty przy zmaksymalizowanym oknie"), opt(Opt::OpaqueMaximized) != 0, || {
 diff --git a/plugins/topbar/src/settings/snapshot.rs b/plugins/topbar/src/settings/snapshot.rs
-index 027838413c07888406eb56a5513b83a3443b10bf..d9bed3109ad0e0d13ec7696ca67ad52f2ff3501a 100644
+index 343549577869b490541f059ef7a2bf2371b9f3bd..466964a47680903265e8870563380772a1db04af 100644
 --- a/plugins/topbar/src/settings/snapshot.rs
 +++ b/plugins/topbar/src/settings/snapshot.rs
-@@ -74,8 +74,8 @@ fn apply(old: Snapshot, new: Snapshot, mut set: impl FnMut(usize, u8) -> io::Res
+@@ -75,8 +75,8 @@ fn apply(old: Snapshot, new: Snapshot, mut set: impl FnMut(usize, u8) -> io::Res
  }
  
  fn folder() -> io::Result<PathBuf> {

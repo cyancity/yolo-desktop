@@ -2,8 +2,8 @@
 
 ## 三个来源
 
-- WinRust 的底栏和灵动岛共用 topbar.exe，任务管理器使用 rtaskmgr-win32.exe。这个预览分支以 WinRust 主分支的固定提交为基础。构建读取 patches/winrust-main 下的补丁，依次处理配置和主题、音乐和灵动岛、底栏交互、Chrome 分组、Oxid 主题兼容、悬浮胶囊玻璃、智能隐藏、托盘弹窗、缩放和背景更新、跨屏唤醒、灵动岛音乐控制、播放器绑定和常驻托盘、取消固定后的恢复处理、托盘三点直开、中键固定和虚拟桌面直切。旧系列留给 0.2.4 的维护分支。
-- Stage Manager for Windows 从 0.2.24 起沿用上游弹簧动画、帧调度和闲置内存回收。按 Build.ps1 的顺序应用 patches/stage*.patch，保留悬停放大、立体切换、双击桌面收放和主屏限制。stage-cached-identity.patch 只复用窗口列表中匹配进程的应用信息，避免停放时同步读取程序路径。使用 STAGEMANAGER_DATA_DIR 隔离配置和窗口停放记录。
+- WinRust 的底栏和灵动岛共用 topbar.exe，任务管理器使用 rtaskmgr-win32.exe。当前以 WinRust v0.9.1 稳定版为基础。08-respect-manual-drop.patch 只对确实在屏幕外的窗口兜底，已拖到另一块屏幕的窗口保持原位。构建读取 patches/winrust-main 下的补丁，依次处理配置和主题、音乐和灵动岛、底栏交互、Chrome 分组、Oxid 主题兼容、悬浮胶囊玻璃、智能隐藏、托盘弹窗、缩放和背景更新、跨屏唤醒、灵动岛音乐控制、播放器绑定和常驻托盘、取消固定后的恢复处理、托盘三点直开、中键固定和虚拟桌面直切。旧系列留给 0.2.4 的维护分支。
+- Stage Manager for Windows 从 0.2.26 起沿用上游弹簧动画、帧调度和闲置内存回收。按 Build.ps1 的顺序应用 patches/stage*.patch，保留悬停放大、立体切换、双击桌面收放和主屏限制。stage-cached-identity.patch 只复用窗口列表中匹配进程的应用信息，避免停放时同步读取程序路径。拖动开始时取消该窗口的旧归位任务，松手时按真实窗口位置判断是否已交给原生副屏。回归测试覆盖跨屏、原屏、最小化和屏外窗口。使用 STAGEMANAGER_DATA_DIR 隔离配置和窗口停放记录。
 - DeskFold 是独立 C# 程序。它通过停放记录感知窗口回到前台，自行处理居中、缩放、文件夹分组和壁纸折射。桌面文件和缓存不入库。
 ## 上游同步与 PR 边界
 

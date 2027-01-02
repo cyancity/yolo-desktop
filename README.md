@@ -131,4 +131,4 @@ Get-ItemPropertyValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' Yolo
 
 安装包生成在 `dist\YOLO-Desktop.exe`。更多细节见 [维护说明](MAINTAINING.md)、[补丁清单](patches/series.txt) 和 [第三方许可](licenses)。
 
-由 cyancity 独立维护，基于 [WinRust v0.9.0](https://github.com/HuhDept/WinRust/tree/b2ee254914cfebaad4c1947e008626592fca28b8)、[Stage Manager for Windows 0.2.24](https://github.com/e1roy/stage-manager-for-windows/tree/0.2.24)，包含独立开发的 DeskFold。新增代码采用 [MIT 许可证](LICENSE)。[反馈问题](https://github.com/cyancity/yolo-desktop/issues)
+由 cyancity 独立维护，基于 [WinRust v0.9.1](https://github.com/HuhDept/WinRust/tree/4ff03850167daf2408a3c9e5fb5c513812ba3102)、[Stage Manager for Windows 0.2.26](https://github.com/e1roy/stage-manager-for-windows/tree/0.2.26)，包含独立开发的 DeskFold。新增代码采用 [MIT 许可证](LICENSE)。[反馈问题](https://github.com/cyancity/yolo-desktop/issues)

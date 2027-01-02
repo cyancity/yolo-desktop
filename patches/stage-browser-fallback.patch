@@ -1,27 +1,16 @@
 diff --git a/stage_mgr_go/internal/app/app.go b/stage_mgr_go/internal/app/app.go
-index f78cbac2fb70ab97ca3f2ec950497ea9b430b897..e517b271774d55d5edcb8ae5dad74271e6f8542b 100644
+index cbdb80fef324f2c08e77717e81e86265316dedd1..f8e6bdb02a32046ba10c748f246366ab0c9c3232 100644
 --- a/stage_mgr_go/internal/app/app.go
 +++ b/stage_mgr_go/internal/app/app.go
-@@ -297,6 +297,7 @@ func Start(o Options) *App {
- 	a.settings = a.store.Load()
- 	a.media.apply(a.settings)
+@@ -318,6 +318,7 @@ func Start(o Options) *App {
+ 		}
+ 	}
  	a.grouping = a.settings.Clone()
 +	a.cat.ParkedMinimized = a.park.MinimizedHome
  	a.cat.Splits = func(exe string) bool { return a.grouping.Splits(exe) }
  	// Windows a crashed run left off the desktop come back first.
  	logToFile(o.DataDir)
-@@ -399,8 +400,8 @@ func (a *App) stagedOn(w catalog.Window) *display {
- 	return nil
- }
- 
--// hidden reports whether a window is off the desktop: parked. Minimized
--// windows are not listed at all, so they never reach here.
-+// hidden reports whether a window is off the desktop: parked. Only our own fallback minimizes
-+// stay in the catalog. A normal user minimize still leaves the strip.
- func (a *App) hidden(w catalog.Window) bool { return a.park.IsParked(w.HWND) }
- 
- // exempt reports whether a window's app is an exception (the Exceptions
-@@ -706,6 +707,9 @@ func (a *App) refresh() {
+@@ -762,6 +763,9 @@ func (a *App) refresh() {
  	if len(a.queued) == 0 && a.restageNext() {
  		return
  	}
@@ -29,8 +18,8 @@ index f78cbac2fb70ab97ca3f2ec950497ea9b430b897..e517b271774d55d5edcb8ae5dad74271
 +	// used to reset the retry budget on every periodic refresh.
 +	a.correctBackground(a.windows)
  	a.reparkEscaped()
- 	a.windows = a.cat.Windows()
- 	if a.recoverMissedSwitch() {
+ 	a.listWindows()
+ 	a.letFree()
 diff --git a/stage_mgr_go/internal/app/background.go b/stage_mgr_go/internal/app/background.go
 index f6f3ff6481ba2a297ee1145dbc0a52a5fbb40ded..9b0073d5ce76b3839bfddfcc60fa175206410484 100644
 --- a/stage_mgr_go/internal/app/background.go
@@ -53,10 +42,10 @@ index f6f3ff6481ba2a297ee1145dbc0a52a5fbb40ded..9b0073d5ce76b3839bfddfcc60fa1752
  	}
  }
 diff --git a/stage_mgr_go/internal/catalog/catalog.go b/stage_mgr_go/internal/catalog/catalog.go
-index 9cc73f85018368c837191aefbdf3440e573585fd..25bd1ff0290dead21ef1a584fbb96b0cc8a56f13 100644
+index f86ba8f96e58b93204ba4f0b8b9765d426792893..09beab9fdcbe5b01de2ed3098d7dfd1249540737 100644
 --- a/stage_mgr_go/internal/catalog/catalog.go
 +++ b/stage_mgr_go/internal/catalog/catalog.go
-@@ -88,6 +88,8 @@ type Catalog struct {
+@@ -96,6 +96,8 @@ type Catalog struct {
  	// Splits, when set, tells by its executable whether each window of an
  	// app goes on and off the stage on its own.
  	Splits func(exe string) bool
@@ -65,13 +54,14 @@ index 9cc73f85018368c837191aefbdf3440e573585fd..25bd1ff0290dead21ef1a584fbb96b0c
  }
  
  // New returns a catalog. STAGEMANAGER_APP_FILTER, a comma-separated list of
-@@ -172,10 +174,18 @@ func (c *Catalog) inspect(h, fg winapi.HWND, floating bool) (Window, bool) {
+@@ -198,11 +200,19 @@ func (c *Catalog) inspect(h, fg winapi.HWND, floating, iconic bool) (Window, boo
  	}
  	// A minimized window belongs to the taskbar: leaving it out keeps an
  	// app the user minimized off the strip as well as off the stage.
 +	pid, _ := winapi.ProcessID(h)
 +	var parkedHome winapi.Rect
- 	if winapi.IsIconic(h) {
+ 	minimized := winapi.IsIconic(h)
+ 	if minimized && !iconic {
 -		return Window{}, false
 +		if floating || c.ParkedMinimized == nil {
 +			return Window{}, false
@@ -86,21 +76,20 @@ index 9cc73f85018368c837191aefbdf3440e573585fd..25bd1ff0290dead21ef1a584fbb96b0c
  	if pid == 0 || pid == c.self {
  		return Window{}, false
  	}
-@@ -205,7 +215,11 @@ func (c *Catalog) inspect(h, fg winapi.HWND, floating bool) (Window, bool) {
+@@ -232,7 +242,10 @@ func (c *Catalog) inspect(h, fg winapi.HWND, floating, iconic bool) (Window, boo
  		return Window{}, false
  	}
- 	w := Window{HWND: h, Title: title, Foreground: h == fg}
--	w.Rect, w.Frame = winapi.WindowRect(h), winapi.FrameBounds(h)
+ 	w := Window{HWND: h, Title: title, Foreground: h == fg, Iconic: minimized, Floating: ex&winapi.WsExTopmost != 0}
+-	if minimized {
 +	if !parkedHome.Empty() {
 +		w.Rect, w.Frame = parkedHome, parkedHome
-+	} else {
-+		w.Rect, w.Frame = winapi.WindowRect(h), winapi.FrameBounds(h)
-+	}
- 	if w.Frame.W() < 40 || w.Frame.H() < 30 {
- 		return Window{}, false
- 	}
++		w.Iconic = false
++	} else if minimized {
+ 		var ok bool
+ 		if w.Rect, w.Frame, ok = winapi.RestoredFrame(h); !ok {
+ 			return Window{}, false
 diff --git a/stage_mgr_go/internal/parking/parking.go b/stage_mgr_go/internal/parking/parking.go
-index 0711a2e4010667059af5c0d8e850a086fa4b8eb9..6200910bae7e5818a93b5de03b8beace583bfda5 100644
+index ecaaa4e13f8f09bc0d4a5d3b51b57d1d6be20e71..e0fbc29abe342f889aeeec88301c0d00353b7961 100644
 --- a/stage_mgr_go/internal/parking/parking.go
 +++ b/stage_mgr_go/internal/parking/parking.go
 @@ -65,7 +65,8 @@ type parked struct {
@@ -113,7 +102,7 @@ index 0711a2e4010667059af5c0d8e850a086fa4b8eb9..6200910bae7e5818a93b5de03b8beace
  	retriedEdge bool
  	Frame       winapi.Point // the room its frame took on the desktop (winapi.FrameSize)
  }
-@@ -187,9 +188,8 @@ func (s *Service) unpark(h winapi.HWND) bool {
+@@ -201,9 +202,8 @@ func (s *Service) unpark(h winapi.HWND) bool {
  	}
  	homes := s.homes(h)
  	for w, p := range homes {
@@ -122,9 +111,9 @@ index 0711a2e4010667059af5c0d8e850a086fa4b8eb9..6200910bae7e5818a93b5de03b8beace
  		delete(s.parked, w)
 -		s.sendHome(w, p, reframe)
  	}
- 	// A dialog opened while its owner was parked was placed next to the
- 	// parked window: bring it along by the same distance.
-@@ -439,7 +439,7 @@ func (s *Service) Rehome(h winapi.HWND, home winapi.Rect) {
+ 	home := homes[h]
+ 	for o, p := range strays(h, winapi.Point{X: home.X - root.Spot.X, Y: home.Y - root.Spot.Y}) {
+@@ -480,7 +480,7 @@ func (s *Service) Rehome(h winapi.HWND, home winapi.Rect) {
  // is, so one off the desktop would show nothing.
  func (s *Service) Lift(h winapi.HWND) {
  	for w, to := range s.homes(h) {
@@ -133,8 +122,8 @@ index 0711a2e4010667059af5c0d8e850a086fa4b8eb9..6200910bae7e5818a93b5de03b8beace
  			continue
  		}
  		p := s.parked[w]
-@@ -479,7 +479,7 @@ func (s *Service) RestoreAll() {
- 	}
+@@ -534,7 +534,7 @@ func (s *Service) RestoreAll() {
+ 	s.placed = to
  	for h, p := range to {
  		if winapi.IsWindow(h) {
 -			s.sendHome(h, p, true)
@@ -142,7 +131,7 @@ index 0711a2e4010667059af5c0d8e850a086fa4b8eb9..6200910bae7e5818a93b5de03b8beace
  			winapi.Redraw(h)
  		}
  	}
-@@ -488,17 +488,56 @@ func (s *Service) RestoreAll() {
+@@ -543,17 +543,56 @@ func (s *Service) RestoreAll() {
  	s.save()
  }
  
@@ -200,7 +189,7 @@ index 0711a2e4010667059af5c0d8e850a086fa4b8eb9..6200910bae7e5818a93b5de03b8beace
  	// Bypass a second WM_WINDOWPOSCHANGING clamp on this retry only.
  	p.retriedZoom = true
  	s.parked[h] = p
-@@ -511,6 +550,11 @@ func (s *Service) CorrectMaximized(h winapi.HWND) bool {
+@@ -566,6 +605,11 @@ func (s *Service) CorrectMaximized(h winapi.HWND) bool {
  	return true
  }
  
@@ -212,7 +201,7 @@ index 0711a2e4010667059af5c0d8e850a086fa4b8eb9..6200910bae7e5818a93b5de03b8beace
  // CollectEscaped forgets windows that closed and returns the parked
  // windows something else moved back onto the desktop, as Windows does when
  // it re-maximizes windows after the work area changes.
-@@ -518,7 +562,7 @@ func (s *Service) CollectEscaped() []winapi.HWND {
+@@ -573,7 +617,7 @@ func (s *Service) CollectEscaped() []winapi.HWND {
  	var escaped []winapi.HWND
  	changed := false
  	for h, p := range s.parked {
@@ -222,11 +211,11 @@ index 0711a2e4010667059af5c0d8e850a086fa4b8eb9..6200910bae7e5818a93b5de03b8beace
  			changed = true
  			continue
 diff --git a/stage_mgr_go/internal/parking/parking_test.go b/stage_mgr_go/internal/parking/parking_test.go
-index 98bf2bee183dbfedf8bb63c6f917c696cc08d1f1..da88c25305295dbe616a27741232dac167e81693 100644
+index 9ec100a41cee538f6007f1c5fec3562021779a99..c96843b7d4408282ff9bd16d85cf19ff0944d265 100644
 --- a/stage_mgr_go/internal/parking/parking_test.go
 +++ b/stage_mgr_go/internal/parking/parking_test.go
-@@ -222,3 +222,34 @@ func TestReframed(t *testing.T) {
- 		t.Error("a frame that changed went unseen")
+@@ -338,3 +338,34 @@ func TestRescueDoesNotWait(t *testing.T) {
+ 		t.Errorf("the window is at %v, want %v", r, was)
  	}
  }
 +

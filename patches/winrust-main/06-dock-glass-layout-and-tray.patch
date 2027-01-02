@@ -1,8 +1,8 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 5698ab9059e9583e5e6503023845a39c18edefd6..83fbcc83c0b538d6440f1034e445091efc993752 100644
+index 4aa9a5db62e97ea82f0bdc593076498a4af6a4ea..2188a2d3cf40edeec5547b1d52f554be72b6a1a6 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -1504,6 +1504,22 @@ version = "0.25.0"
+@@ -1524,6 +1524,22 @@ version = "0.25.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "ef1d73c59a56771343712b22ea5615092c612c16ba291c0979e3105dfeec4890"
  
@@ -23,9 +23,9 @@ index 5698ab9059e9583e5e6503023845a39c18edefd6..83fbcc83c0b538d6440f1034e445091e
 +checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
 +
  [[package]]
- name = "memchr"
- version = "2.8.3"
-@@ -2103,6 +2119,12 @@ dependencies = [
+ name = "material-colors"
+ version = "0.5.0"
+@@ -2134,6 +2150,12 @@ dependencies = [
   "windows-link 0.2.1",
  ]
  
@@ -38,15 +38,15 @@ index 5698ab9059e9583e5e6503023845a39c18edefd6..83fbcc83c0b538d6440f1034e445091e
  [[package]]
  name = "percent-encoding"
  version = "2.3.2"
-@@ -3167,6 +3189,7 @@ dependencies = [
-  "windows-core 0.62.2",
+@@ -3211,6 +3233,7 @@ dependencies = [
   "windows-sys 0.61.2",
   "winrust-common",
+  "winrust-picker",
 + "winvd",
  ]
  
  [[package]]
-@@ -3683,6 +3706,16 @@ version = "0.4.0"
+@@ -3727,6 +3750,16 @@ version = "0.4.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
  
@@ -63,7 +63,7 @@ index 5698ab9059e9583e5e6503023845a39c18edefd6..83fbcc83c0b538d6440f1034e445091e
  [[package]]
  name = "windows"
  version = "0.62.2"
-@@ -3727,6 +3760,19 @@ dependencies = [
+@@ -3771,6 +3804,19 @@ dependencies = [
   "windows-core 0.101.0",
  ]
  
@@ -83,7 +83,7 @@ index 5698ab9059e9583e5e6503023845a39c18edefd6..83fbcc83c0b538d6440f1034e445091e
  [[package]]
  name = "windows-core"
  version = "0.62.2"
-@@ -3775,6 +3821,17 @@ dependencies = [
+@@ -3819,6 +3865,17 @@ dependencies = [
   "windows-threading 0.101.0",
  ]
  
@@ -101,7 +101,7 @@ index 5698ab9059e9583e5e6503023845a39c18edefd6..83fbcc83c0b538d6440f1034e445091e
  [[package]]
  name = "windows-implement"
  version = "0.60.2"
-@@ -3797,6 +3854,17 @@ dependencies = [
+@@ -3841,6 +3898,17 @@ dependencies = [
   "syn 2.0.119",
  ]
  
@@ -119,7 +119,7 @@ index 5698ab9059e9583e5e6503023845a39c18edefd6..83fbcc83c0b538d6440f1034e445091e
  [[package]]
  name = "windows-interface"
  version = "0.59.3"
-@@ -3866,6 +3934,15 @@ dependencies = [
+@@ -3910,6 +3978,15 @@ dependencies = [
   "windows-time",
  ]
  
@@ -135,7 +135,7 @@ index 5698ab9059e9583e5e6503023845a39c18edefd6..83fbcc83c0b538d6440f1034e445091e
  [[package]]
  name = "windows-result"
  version = "0.4.1"
-@@ -3884,6 +3961,16 @@ dependencies = [
+@@ -3928,6 +4005,16 @@ dependencies = [
   "windows-link 0.101.0",
  ]
  
@@ -152,7 +152,7 @@ index 5698ab9059e9583e5e6503023845a39c18edefd6..83fbcc83c0b538d6440f1034e445091e
  [[package]]
  name = "windows-strings"
  version = "0.5.1"
-@@ -4140,6 +4227,19 @@ dependencies = [
+@@ -4195,6 +4282,19 @@ dependencies = [
   "winrust-picker",
  ]
  
@@ -173,22 +173,22 @@ index 5698ab9059e9583e5e6503023845a39c18edefd6..83fbcc83c0b538d6440f1034e445091e
  name = "wiztree"
  version = "0.1.0"
 diff --git a/plugins/topbar/Cargo.toml b/plugins/topbar/Cargo.toml
-index d3836ec6aa092041a07e5dabe724320299a16337..8188e65904a7b09de9921060ac8ddd09893cc6d5 100644
+index e45c04b6ced0912b89d75e8becff0462dcacdd35..1815cdf6043c920c61320758bccf6747f2806558 100644
 --- a/plugins/topbar/Cargo.toml
 +++ b/plugins/topbar/Cargo.toml
-@@ -7,6 +7,7 @@ license = "MIT OR Apache-2.0"
- [dependencies]
- winrust-common = { path = "../../common", features = ["audio", "radios", "apps", "dwrite"] }
+@@ -9,6 +9,7 @@ winrust-picker = { path = "../rust-explorer/picker" }
+ svgtypes = "0.15" # the side bar reads the user's own SVG app logos
+ winrust-common = { path = "../../common", features = ["audio", "radios", "apps", "dwrite", "caelestia"] }
  rust-glass = { path = "../../vendor/rust-glass" } # the macOS style's Liquid Glass (liquid.rs)
 +winvd = "0.0.49" # direct virtual-desktop switching; system shortcut remains the fallback
  image-webp = "0.2.5" # lossless WebP screenshots: GDI+ cannot write them
  serde_json = { version = "1", features = ["preserve_order"] } # Claude Code's hooks and settings.json, the user's key order kept
  pinyin = "0.11" # pinyin and initials search keys for Chinese app names
 diff --git a/plugins/topbar/src/anim.rs b/plugins/topbar/src/anim.rs
-index 7e3dfe4a233d5166505da741b471f9afdb80aee9..42030e7ebf9763211104fd59de8c69bf737a1d65 100644
+index 52bb0a8ff99ea26df50cda4deffea03c3df6271d..ad112c3fb2b81ba8e4535f7716304a610a206f92 100644
 --- a/plugins/topbar/src/anim.rs
 +++ b/plugins/topbar/src/anim.rs
-@@ -120,7 +120,14 @@ pub(super) unsafe fn glow(dc: HDC, key: i32, on: bool, r: RECT, from: u32, to: u
+@@ -118,7 +118,14 @@ pub(super) unsafe fn glow(dc: HDC, key: i32, on: bool, r: RECT, from: u32, to: u
      let t = if tray || menu { on as u8 as f32 } else { hv(key, on) };
      let p = if tray && !on { 0.0 } else { press_t(key) };
      if t > 0.01 || p > 0.0 {
@@ -205,10 +205,10 @@ index 7e3dfe4a233d5166505da741b471f9afdb80aee9..42030e7ebf9763211104fd59de8c69bf
  }
  
 diff --git a/plugins/topbar/src/appmenu/mod.rs b/plugins/topbar/src/appmenu/mod.rs
-index d6f4acbc63acf6c2573fc96dddeffd56068eda5b..132ab54935edcc23f3fee660d89b25dd4a3fa225 100644
+index f5b705c4f99123b6eebcadb693ba4c739bac4cb5..3b5895898bd2e3055c55cb83dbbb301cb2b60cbf 100644
 --- a/plugins/topbar/src/appmenu/mod.rs
 +++ b/plugins/topbar/src/appmenu/mod.rs
-@@ -83,8 +83,8 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
+@@ -86,8 +86,8 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
          }
      }
      // the app's own jump list, as on the Windows taskbar: its categories ("Recently closed"), then its tasks ("New
@@ -219,16 +219,16 @@ index d6f4acbc63acf6c2573fc96dddeffd56068eda5b..132ab54935edcc23f3fee660d89b25dd
      let mut jumps: Vec<_> = Vec::new();
      if !jexe.is_empty() {
          for g in jump::for_exe(&jexe) {
-@@ -162,7 +162,7 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
+@@ -178,7 +178,7 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
      fly::menu(cx, Some((icon, "", name, sub)), items, move |i| {
          match acts.get(i).copied() {
              Some(A::Win(w)) => {
--                bring(w);
+-                here::bring_here(w);
 +                crate::dock_wake::select(w, crate::dock_wake::clicked_display());
              }
              Some(A::Open) => {
                  if let Some(rx) = &manager { open_file_manager(rx, !wins.is_empty()); } else { open(&wide(&launch)); }
-@@ -186,11 +186,29 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
+@@ -202,11 +202,29 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
              Some(A::Pin) => {
                  // by path, not by the index seen when the menu opened: PINS may have changed meanwhile
                  match PINS.with_borrow(|p| p.iter().position(|x| !lnk.is_empty() && wstr_of(&x.lnk) == lnk)) {
@@ -236,7 +236,7 @@ index d6f4acbc63acf6c2573fc96dddeffd56068eda5b..132ab54935edcc23f3fee660d89b25dd
 -                    None if lnk.is_empty() && relaunch.is_some() => relaunch.iter().for_each(|r| pin_relaunch(r)),
 -                    None if lnk.is_empty() && manager.is_some() => pin_exe(&launch, ""),
 -                    None if lnk.is_empty() && store.is_some() => pin_store_app(store.as_deref().unwrap_or_default()),
--                    None if lnk.is_empty() => pin_exe(&exe, &proc_args(first_pid, &exe)),
+-                    None if lnk.is_empty() => pin_window(first_pid, &exe),
 +                    Some(p) => {
 +                        let old_lnk = PINS.with_borrow(|pins| pins.get(p).map(|x| x.lnk.clone()));
 +                        unpin(p);
@@ -264,10 +264,10 @@ index d6f4acbc63acf6c2573fc96dddeffd56068eda5b..132ab54935edcc23f3fee660d89b25dd
                  }
                  refresh_buttons(); // the buttons hold indices into PINS: a stale one would index past the end on the next paint
 diff --git a/plugins/topbar/src/bar_input.rs b/plugins/topbar/src/bar_input.rs
-index 5d28a2af38a3baf30122344abab16ec9019bc26d..8af9c0cf6d8cf5c8877dcff588d88f458e0de922 100644
+index 3cd41d72ea66f13b8812777625fa736a861e4b7b..884d6b76d67dd511f5384bc1d86d2aa87f58b797 100644
 --- a/plugins/topbar/src/bar_input.rs
 +++ b/plugins/topbar/src/bar_input.rs
-@@ -114,6 +114,10 @@ pub(super) unsafe fn on_input(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) {
+@@ -115,6 +115,10 @@ pub(super) unsafe fn on_input(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) {
          }
          // the wheel on the Task View button goes through the virtual desktops (#367), with Explorer's own shortcuts
          WM_MOUSEWHEEL => {
@@ -279,10 +279,19 @@ index 5d28a2af38a3baf30122344abab16ec9019bc26d..8af9c0cf6d8cf5c8877dcff588d88f45
              // on an app's button it works the app's window (#1927), when chosen; a pin that is not running has none
              let wins = if HOT.get() > 0 && opt(Opt::WheelWindow) != 0 { BTNS.with_borrow(|b| b.get(HOT.get() as usize).map(|b| b.wins.clone())).unwrap_or_default() } else { Vec::new() };
 diff --git a/plugins/topbar/src/bar_state.rs b/plugins/topbar/src/bar_state.rs
-index fc27cb928cf953a188c3a6a2abd054a756e12640..bbe8098b7df63d14131b1fed1b6784e4d5a91a08 100644
+index 6162881fc0bf6c493ced56d98f4429d1013d607f..650695fc39682bdc5f70fc55dbcde062b8dd7dba 100644
 --- a/plugins/topbar/src/bar_state.rs
 +++ b/plugins/topbar/src/bar_state.rs
-@@ -75,6 +75,9 @@ pub(crate) const FLASH_TIMER: usize = 47; // the blink of a window asking for at
+@@ -41,6 +41,8 @@ pub(crate) const DEV_I: i32 = -31; // the connected devices' batteries, at the e
+ pub(crate) const BELL: i32 = -30; // the macOS style's notification bell, left of the clock (clear of WinRust's own ids, which grow downwards)
+ pub(crate) const CLOCK_PAD: i32 = 6; // air on each side of the clock block
+ pub(crate) const CLOCK_MIN: i32 = 72; // a short date ("1/1/2026") must not make the block hug its edges
++pub(crate) const SYS_BAT_W: i32 = 22;
++pub(crate) const SYS_BAT_PCT: i32 = 40;
+ pub(crate) const SYS_GRP: i32 = -11; // hover key of the one pill around wifi + volume + battery (they open the same panel)
+ pub(crate) const FLYOUT_CHANGED: u32 = WM_APP + 22;
+ pub(crate) const WIN_START: u32 = WM_APP + 10; // posted by the keyboard hook: Win key pressed alone
+@@ -70,6 +72,9 @@ pub(crate) const FLASH_TIMER: usize = 47; // the blink of a window asking for at
  pub(crate) const DIM_TIMER: usize = 49; // idle taskbar dimming fade and hover poll
  pub(crate) const DIM_CHANGED: u32 = WM_APP + 28; // dim settings updated
  pub(crate) const LANG_TIMER: usize = 10; // 9 is the charging animation
@@ -293,10 +302,10 @@ index fc27cb928cf953a188c3a6a2abd054a756e12640..bbe8098b7df63d14131b1fed1b6784e4
  pub(crate) const TILE_WINDOWS: u32 = WM_APP + 19; // posted by the keyboard hook: Ctrl+Alt+T
  pub(crate) const TILER: u32 = WM_APP + 77; // posted by the keyboard hook: a tiler shortcut (wp = tiler::Command)
 diff --git a/plugins/topbar/src/bar_timer.rs b/plugins/topbar/src/bar_timer.rs
-index c7e0e0b032a8f3f1882be90f19dfae82c18df5bd..cae278f0c99a68aa8377a07198bfe3a4c2d92b90 100644
+index 86ce5810629cce7042dfd4fd764a13eab46867bc..c827499fcae6357019b59d862160540fd468673b 100644
 --- a/plugins/topbar/src/bar_timer.rs
 +++ b/plugins/topbar/src/bar_timer.rs
-@@ -85,6 +85,10 @@ pub(super) unsafe fn on_timer(hwnd: HWND, wp: WPARAM) {
+@@ -95,6 +95,10 @@ pub(super) unsafe fn on_timer(hwnd: HWND, wp: WPARAM) {
              liquid::refresh(hwnd);
              InvalidateRect(hwnd, null(), 0);
          }
@@ -307,24 +316,23 @@ index c7e0e0b032a8f3f1882be90f19dfae82c18df5bd..cae278f0c99a68aa8377a07198bfe3a4
          _ if wp == 42 => {
              KillTimer(hwnd, 42);
              let h = HOT.get();
-@@ -138,7 +142,7 @@ pub(super) unsafe fn on_timer(hwnd: HWND, wp: WPARAM) {
-         }
-         _ if wp == 3 => {
+@@ -160,6 +164,7 @@ pub(super) unsafe fn on_timer(hwnd: HWND, wp: WPARAM) {
              tiler::watch();
--            fs_update(hwnd);
-+            fs_update(hwnd); dock_scene::check_under(hwnd);
+             fs_update(hwnd);
+             paint::sync_opaque_maximized(hwnd);
++            dock_scene::check_under(hwnd);
          }
          _ if wp == tray::hover::TIMER => tray::hover::show(hwnd),
          _ if wp == 44 => edge_watch(hwnd),
-@@ -216,6 +220,7 @@ pub(super) unsafe fn on_timer(hwnd: HWND, wp: WPARAM) {
-                 return;
+@@ -240,6 +245,7 @@ pub(super) unsafe fn on_timer(hwnd: HWND, wp: WPARAM) {
+                 bar_step(hwnd);
              }
              WIN_DIRTY.set(false);
 +            menubar::refresh();
              hide_taskbar_if_shown();
              refresh_windows();
              keep_in_place(hwnd); // content-fit sizing follows opened, closed, or retitled app buttons immediately
-@@ -235,6 +240,7 @@ pub(super) unsafe fn on_timer(hwnd: HWND, wp: WPARAM) {
+@@ -270,6 +276,7 @@ pub(super) unsafe fn on_timer(hwnd: HWND, wp: WPARAM) {
              refresh_status();
              note_front();
              argus::poll(hwnd); // an Argus readings strip is taken over, followed, or given back here
@@ -333,29 +341,29 @@ index c7e0e0b032a8f3f1882be90f19dfae82c18df5bd..cae278f0c99a68aa8377a07198bfe3a4
                  if HOT.get() == CPU_METER && IsWindowVisible(TIPWND.get()) != 0 {
                      show_tip(widgets::cpu_tip(), tip_cx(&bar_layout(hwnd), CPU_METER), false);
 diff --git a/plugins/topbar/src/buttons/build.rs b/plugins/topbar/src/buttons/build.rs
-index bd91fd8b6ce8758ea46ce46bc807bd71d01d0e69..c0c21158ca88a4f250be41d6f42052d53f712719 100644
+index 6d73cdde3bf7942f6b099b607ca963d95b8ea0a1..23ab9b26048cde0642304a259eddbf9e83b24911 100644
 --- a/plugins/topbar/src/buttons/build.rs
 +++ b/plugins/topbar/src/buttons/build.rs
-@@ -88,6 +88,7 @@ pub(super) fn build_buttons(wins: Vec<HWND>) -> Vec<Btn> {
-     let mut claimed: Vec<(usize, String)> = Vec::new();
+@@ -94,6 +94,7 @@ pub(super) fn build_buttons(wins: Vec<HWND>) -> Vec<Btn> {
      let explorer = file_explorer_exe();
      let explorer_pinned = !active && PINS.with_borrow(|p| p.iter().any(|p| p.target == explorer));
+     let has_doc_pins = PINS.with_borrow(|p| p.iter().any(|p| !p.file_manager && pinmatch::pin_document(&p.target, &p.args).is_some()));
 +    let mut profile_icons = HashMap::new();
      for w in ordered {
          let exe = unsafe { exe_of(w) };
          if active && unsafe { file_manager::window(w, &exe) } {
-@@ -103,6 +104,10 @@ pub(super) fn build_buttons(wins: Vec<HWND>) -> Vec<Btn> {
-         // stands for a single web app, never for all of them (#508)
+@@ -112,6 +113,10 @@ pub(super) fn build_buttons(wins: Vec<HWND>) -> Vec<Btn> {
+         // pins of one exe (#132, #508) tell windows apart by AppUserModelID; document pins match by target document title (#3711)
          let pin = PINS.with_borrow(|p| {
              let id = unsafe { win_meta(w).0 };
 +            if let Some((matched, icon)) = chrome_profile::resolve(p, &(0..p.len()).filter(|&i| !p[i].file_manager && !p[i].target.is_empty() && p[i].target == exe).collect::<Vec<_>>(), &exe, &id) {
 +                if !icon.is_null() { profile_icons.insert(w as usize, icon); }
 +                return matched;
 +            }
-             let keys = pinmatch::candidates(p.iter().enumerate().filter(|(_, p)| !p.file_manager).map(|(i, p)| (p.target.as_str(), (i, p.aumid.as_str()))), &exe, &id);
-             if keys.is_empty() {
-                 return (0..p.len()).find(|&i| !p[i].file_manager && pin_of_other_exe(&p[i].target, &p[i].args, &p[i].aumid, &exe, &id));
-@@ -161,6 +166,11 @@ pub(super) fn build_buttons(wins: Vec<HWND>) -> Vec<Btn> {
+             if has_doc_pins {
+                 let title = unsafe { win_title(w) };
+                 let docs = p.iter().enumerate().filter(|(_, p)| !p.file_manager).map(|(i, p)| (i, p.target.as_str(), p.args.as_str(), p.aumid.as_str()));
+@@ -162,6 +167,11 @@ pub(super) fn build_buttons(wins: Vec<HWND>) -> Vec<Btn> {
              }
          });
      }
@@ -368,10 +376,10 @@ index bd91fd8b6ce8758ea46ce46bc807bd71d01d0e69..c0c21158ca88a4f250be41d6f42052d5
      let slots: Vec<Option<DragButton>> = btns.iter().skip(1).map(key_for_button).collect();
      let keys: Vec<&DragButton> = slots.iter().flatten().collect();
 diff --git a/plugins/topbar/src/buttons/drag.rs b/plugins/topbar/src/buttons/drag.rs
-index b1f98c79c0376c19f7cdbca4146af5a28bf3baa2..567e1a201b990a85ce248fa6e3fc732561084ee8 100644
+index 2bc537983e74cefe518da64c2c4eeb219e45817b..542d5f12cb7bf8230529a07a81ab1fa6d25590c5 100644
 --- a/plugins/topbar/src/buttons/drag.rs
 +++ b/plugins/topbar/src/buttons/drag.rs
-@@ -137,18 +137,152 @@ fn move_key(order: &mut Vec<DragButton>, groups: &[Vec<isize>], from: &DragButto
+@@ -148,18 +148,152 @@ fn move_key(order: &mut Vec<DragButton>, groups: &[Vec<isize>], from: &DragButto
      move_item(order, from, to)
  }
  
@@ -399,7 +407,7 @@ index b1f98c79c0376c19f7cdbca4146af5a28bf3baa2..567e1a201b990a85ce248fa6e3fc7325
  pub(crate) fn save_button_order() {
 -    BUTTON_ORDER.with_borrow(|order| {
 -        let pins = order.iter().filter_map(|key| match key { DragButton::Pin(path) => Some(std::path::Path::new(&wstr_of(path)).file_name().unwrap_or_default().to_string_lossy().into_owned()), _ => None }).collect::<Vec<_>>().join("\n");
--        let _ = std::fs::write(appdata_file("topbar-pin-order.txt"), pins);
+-        let _ = winrust_common::user_fs::write(appdata_file("topbar-pin-order.txt"), pins);
 +    BUTTON_ORDER.with_borrow(|order| save_button_order_to(order, &appdata_file("topbar-pin-order.txt")));
 +}
 +
@@ -529,7 +537,7 @@ index b1f98c79c0376c19f7cdbca4146af5a28bf3baa2..567e1a201b990a85ce248fa6e3fc7325
          refresh_buttons();
      }
  }
-@@ -217,4 +351,83 @@ mod group_tests {
+@@ -228,4 +362,83 @@ mod group_tests {
          assert_eq!(moved(1, 2), (false, vec![1, 3, 4])); // one button
          assert_eq!(moved(3, 9), (false, vec![1, 3, 4])); // gone meanwhile
      }
@@ -614,10 +622,10 @@ index b1f98c79c0376c19f7cdbca4146af5a28bf3baa2..567e1a201b990a85ce248fa6e3fc7325
 +    }
  }
 diff --git a/plugins/topbar/src/buttons/layout.rs b/plugins/topbar/src/buttons/layout.rs
-index 2932a683a6d594dee615528e24f3b659da88462d..5596d89e54ba9b674362c296fe787843d93e7001 100644
+index a60e02809f390dc6822eb672485028cde52edef0..be04ed272f061e8c86ebe4548c967cea7ce46174 100644
 --- a/plugins/topbar/src/buttons/layout.rs
 +++ b/plugins/topbar/src/buttons/layout.rs
-@@ -1,10 +1,12 @@
+@@ -1,19 +1,20 @@
  use super::*;
  
 -pub(crate) fn layout(w: i32) -> Layout {
@@ -627,14 +635,24 @@ index 2932a683a6d594dee615528e24f3b659da88462d..5596d89e54ba9b674362c296fe787843
 +
 +pub(crate) fn layout(w: i32) -> Layout { layout_with_inset(w, soda_music::width(w)) }
  
--pub(crate) fn layout_with_inset(w: i32, inset: i32) -> Layout {
-+pub(crate) fn layout_for(w:i32, upper:bool)->Layout { layout_core(w,upper,0) }
-+pub(crate) fn layout_with_inset(w:i32,inset:i32)->Layout { layout_core(w,false,inset) }
-+fn layout_core(w:i32,upper:bool,inset:i32)->Layout {
+ // During a resize the client width can differ from the saved bar thickness.
+ pub(crate) fn client_layout(r: RECT) -> Layout {
+-    if vert() { measured(r.bottom, soda_music::width(r.bottom), r.right) } else { layout(r.right) }
++    if vert() { measured(false, r.bottom, soda_music::width(r.bottom), r.right) } else { layout(r.right) }
+ }
+ 
+ pub(crate) fn layout_with_inset(w: i32, inset: i32) -> Layout {
+-    measured(w, inset, if side_titles() { bar_h() } else { 0 })
++    measured(false, w, inset, if side_titles() { bar_h() } else { 0 })
+ }
+ 
+-fn measured(w: i32, inset: i32, thickness: i32) -> Layout {
++pub(crate) fn layout_for(w:i32, upper:bool)->Layout { measured(upper,w,0,0) }
++fn measured(upper:bool,w: i32, inset: i32, thickness: i32) -> Layout {
      if mac_dock() {
          // the dock: apps from the left in even cells, the right group at the right end as in the other styles
          let pad = mac::pad();
-@@ -13,7 +15,8 @@ pub(crate) fn layout_with_inset(w: i32, inset: i32) -> Layout {
+@@ -22,7 +23,8 @@ fn measured(w: i32, inset: i32, thickness: i32) -> Layout {
          let bell = if mac::bell_w() > 0 { mac::bell_w() + g } else { 0 }; // the bell stands between them and the clock
          let power = (clock.0 - g - bell - sc(32) * power_keys().len() as i32, clock.0 - g - bell);
          let sys = (power.0 - sys_w(), power.0);
@@ -644,7 +662,7 @@ index 2932a683a6d594dee615528e24f3b659da88462d..5596d89e54ba9b674362c296fe787843
          let apps = (wid.0 - sc(24) * tray_count() as i32, wid.0);
          let start_w = mac::start_w();
          let n = primary_n() as i32;
-@@ -28,16 +31,22 @@ pub(crate) fn layout_with_inset(w: i32, inset: i32) -> Layout {
+@@ -37,15 +39,17 @@ fn measured(w: i32, inset: i32, thickness: i32) -> Layout {
      // Keep Show Desktop at the screen edge. Only the clock and the groups to its left move.
      let (pad, sliver) = if win7() && !vert() { (sc(6), sc(showdesk_w())) } else { (sc(6), 0) };
      let showdesk_x = w - pad - sliver;
@@ -662,44 +680,63 @@ index 2932a683a6d594dee615528e24f3b659da88462d..5596d89e54ba9b674362c296fe787843
      let sys = (power.0 - sc(4) - sys_w(), power.0 - sc(4));
 -    let wid = (sys.0 - widgets::width() - argus::width(), sys.0);
 +    let wid = (sys.0 - widgets::width() - argus::width() - ime_width(), sys.0);
-     let apps = (wid.0 - sc(24) * tray_count() as i32, wid.0);
+     let count = tray_count();
+     let span = if side_titles() { tray::Rows::side(thickness, count).height() } else { sc(24) * count as i32 };
+     let apps = (wid.0 - span, wid.0);
+@@ -61,6 +65,10 @@ fn measured(w: i32, inset: i32, thickness: i32) -> Layout {
+     } else {
+         (clock, power, sys, wid, apps)
+     };
 +    // When the tray palette is enabled, place the blue folder + favorites
 +    // immediately left of CPU/system controls and keep the `...` button at
 +    // the far right of the Dock (right of the clock).
 +    let apps = if menubar::on() && !upper { (wid.0 - menubar::drawer_strip_width(), wid.0) } else { apps };
+     let row_stop = if winrust_common::style::caelestia() { clock.0 } else { apps.0 };
      let sl = i18n::style::start_left();
      let btns_len = primary_n() as i32;
-     let lead = lead_keys().len() as i32;
-@@ -47,7 +56,7 @@ pub(crate) fn layout_with_inset(w: i32, inset: i32) -> Layout {
+@@ -71,7 +79,7 @@ fn measured(w: i32, inset: i32, thickness: i32) -> Layout {
          let labeled_n = labeled.iter().filter(|&&on| on).count() as i32;
          let idle_pins = labeled.iter().skip(1).filter(|&&on| !on).count() as i32;
          let compact_n = lead + i32::from(!sl) + idle_pins;
--        let right_edge = apps.0 - sc(8);
-+        let right_edge = apps.0 - tray_gap();
+-        let right_edge = row_stop - sc(8);
++        let right_edge = row_stop - tray_gap();
          let base_left = sc(GEAR_X.0) + if gear_on_bar() { sc(GEAR_X.1 + 6) } else { 0 };
          let avail = (right_edge - (base_left + if sl { icon_max + gap } else { 0 })).max(1);
          let (bw, lw) = compute_widths(avail, gap, compact_n, labeled_n, icon_min, icon_max, label_max, fit_mode());
-@@ -89,13 +98,13 @@ pub(crate) fn layout_with_inset(w: i32, inset: i32) -> Layout {
-     let pitch = fit::compact_width(icon_px(), icon_air()); // the number `fit_content_w()` reserves per compact button
+@@ -116,13 +124,13 @@ fn measured(w: i32, inset: i32, thickness: i32) -> Layout {
+     let pitch = fit::compact_width(icon_px(), icon_air());
      let gear_air = if gear_on_bar() { sc(GEAR_X.1 + 6) } else { 0 };
      let left_min = sc(GEAR_X.0) + if sl { pitch + gap } else { 0 } + gear_air; // clear of the gear (and Start if pinned left)
--    let room = (apps.0 - sc(8) - left_min).max(sc(16)); // from the left end of the row to the tray icons
-+    let room = (apps.0 - tray_gap() - left_min).max(sc(16)); // from the left end of the row to the tray icons
+-    let room = (row_stop - sc(8) - left_min).max(sc(16)); // from the left end of the row to the tray icons
++    let room = (row_stop - tray_gap() - left_min).max(sc(16)); // from the left end of the row to the tray icons
      // A content-fit bar is capped by the screen, so it squeezes its row like every other bar once the row is wider
      // than the room left of the tray, instead of painting its last buttons under the tray icons (#1915).
-     let bw = fit::compact_slot(group_n, room, gap, pitch, sc(16));
+     let bw = if vert() { fit::side_cell(group_n, room, gap, icon_px(), icon_air(), sc(16)) } else { fit::compact_slot(group_n, room, gap, pitch, sc(16)) };
      let group_w = group_n * (bw + gap) - gap;
      // ...but never so far right that the windows' buttons run into the tray: then the whole row shifts left
--    let right_limit = (apps.0 - sc(8) - group_w).max(left_min);
-+    let right_limit = (apps.0 - tray_gap() - group_w).max(left_min);
+-    let right_limit = (row_stop - sc(8) - group_w).max(left_min);
++    let right_limit = (row_stop - tray_gap() - group_w).max(left_min);
      let start_left_x = if sl { sc(GEAR_X.0) } else { 0 };
      let gear_x = if sl { sc(GEAR_X.0) + bw + gap } else { sc(GEAR_X.0) };
      let x0 = if i18n::style::align_left() { left_min } else { ((w - group_w) / 2).clamp(left_min, right_limit) };
-@@ -152,6 +161,48 @@ pub(crate) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
+@@ -144,7 +152,7 @@ pub(crate) fn system_hit(d: i32) -> i32 {
+     let (lw, ww, vw) = (sc(lang_slot()), sc(net_slot()), sc(vol_slot()));
+     let vol_end = lw + ww + vw;
+     let bat_end = vol_end + sc(bat_slot());
+-    let devs = !vert() && !devbat::list().is_empty();
++    let devs = !vert() && !dock() && !devbat::list().is_empty();
+     if d < lw { LANG } else if ww > 0 && d < lw + ww { WIFI_I } else if vw > 0 && d < vol_end { VOL_I } else if BAT.get().0 >= 0 && (d < bat_end || !devs) { BAT_I } else if devs { DEV_I } else { NONE }
+ }
+ 
+@@ -198,6 +206,52 @@ pub(crate) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
          if vert() { by <= 0 } else { bx <= 0 }
      };
      let first = || slot_key(0, lead_keys(), opt(Opt::StartFirst) != 0, sl);
-+    if x >= l.apps.0 {
++    if side_titles() && x >= l.apps.0 && x < l.apps.1 {
++        let Some(k) = tray::Rows::side(r.right, tray_count()).hit(l.apps.0, cross, y) else { return NONE };
++        return TAPP + k as i32 + i32::from(!tray::chevron_shown());
++    }
++    if x >= l.apps.0 || (winrust_common::style::caelestia() && x >= l.clock.0) {
 +        return dock_right_hit(&l, x, menubar::on());
 +    }
 +    if !l.btn_x.is_empty() {
@@ -741,30 +778,25 @@ index 2932a683a6d594dee615528e24f3b659da88462d..5596d89e54ba9b674362c296fe787843
 +}
 +
 +pub(crate) unsafe fn status_hit(l: &Layout, x: i32) -> i32 {
-     if x >= l.clock.1 {
-         // The transparent parts of the player must not trigger Show Desktop.
-         return if mac_dock() || x < l.showdesk_x { NONE } else { SHOWDESK };
-@@ -180,12 +231,13 @@ pub(crate) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
-                 NONE
-             };
+     if winrust_common::style::caelestia() && !mac_dock() {
+         if x >= l.power.0 {
+             return power_keys().get(((x - l.power.0) / sc(32).max(1)) as usize).copied().unwrap_or(NONE);
+@@ -240,38 +294,14 @@ pub(crate) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
          }
--        let (lw, ww, vw) = (sc(lang_slot()), sc(net_slot()), sc(vol_slot()));
--        let vol_end = lw + ww + vw;
-+        let (lw, ww) = (sc(lang_slot()), sc(net_slot()));
-+        let vol_end = lw + ww + sc(vol_slot());
-         let bat_end = vol_end + if BAT.get().0 >= 0 { sc(SYS_BAT) } else { 0 };
--        let devs = !vert() && !devbat::list().is_empty();
--        return if d < lw { LANG } else if ww > 0 && d < lw + ww { WIFI_I } else if vw > 0 && d < vol_end { VOL_I } else if BAT.get().0 >= 0 && (d < bat_end || !devs) { BAT_I } else if devs { DEV_I } else { NONE };
-+        let devs = !vert() && !dock() && !devbat::list().is_empty();
-+        return if d < lw { LANG } else if d < lw + ww { WIFI_I } else if d < vol_end { VOL_I } else if d < bat_end || (!devs && BAT.get().0 >= 0) { BAT_I } else if devs { DEV_I } else { NONE };
+         return system_hit(d);
      }
 +    if x >= l.sys.0 - ime_width() { return DOUBAO_IME; }
      if x >= l.wid.0 {
          return if x < l.wid.0 + widgets::meter_width() { CPU_METER } else { NONE };
      }
-@@ -193,27 +245,5 @@ pub(crate) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
+     if x >= l.apps.0 {
          // no chevron when nothing is hidden: the first kept icon then sits in its slot
-         return TAPP + (x - l.apps.0) / sc(24).max(1) + i32::from(!tray::chevron_shown());
+-        let slot = if side_titles() {
+-            let Some(k) = tray::Rows::side(r.right, tray_count()).hit(l.apps.0, cross, y) else { return NONE };
+-            k as i32
+-        } else { (x - l.apps.0) / sc(24).max(1) };
++        let slot = (x - l.apps.0) / sc(24).max(1);
+         return TAPP + slot + i32::from(!tray::chevron_shown());
      }
 -    if !l.btn_x.is_empty() {
 -        let lead_n = l.lead + i32::from(!sl);
@@ -792,19 +824,19 @@ index 2932a683a6d594dee615528e24f3b659da88462d..5596d89e54ba9b674362c296fe787843
 +    NONE
  }
 diff --git a/plugins/topbar/src/buttons/mod.rs b/plugins/topbar/src/buttons/mod.rs
-index ddb6474e75daf2ec6c5722b34fc3cf5740f94f4d..99e9149144344b900a79b8bf5025fb2754c719eb 100644
+index bbb5bf36776c8164277a09af52b4eb1beb613181..f28d2144985afadfaa42a96a4b3da3147d5ad4a7 100644
 --- a/plugins/topbar/src/buttons/mod.rs
 +++ b/plugins/topbar/src/buttons/mod.rs
-@@ -24,10 +24,13 @@ pub(crate) use status::{refresh, refresh_windows, refresh_status, prune_eject_ic
- pub(crate) use status::win_meta;
+@@ -39,10 +39,13 @@ pub(crate) fn cached_meta_icon(aumid_lower: &str) -> Option<HICON> {
+ }
  #[cfg(test)]
  pub(crate) use status::announce_due;
 -pub(crate) use drag::{slot_key, compute_widths, glide_frame, slide_x, button_key, key_for_button, save_button_order, reorder_buttons, drag_target};
 +pub(crate) use drag::{slot_key, compute_widths, glide_frame, slide_x, button_key, key_for_button, save_button_order, reorder_buttons, pin_in_place, unpin_in_place, drag_target};
  #[cfg(test)]
  pub(crate) use drag::{move_item, drag_slot};
--pub(crate) use layout::{layout, layout_with_inset, hit};
-+pub(crate) use layout::{layout, layout_for, layout_with_inset, hit};
+-pub(crate) use layout::{layout, layout_with_inset, client_layout, system_center, system_hit, hit};
++pub(crate) use layout::{layout, layout_for, layout_with_inset, client_layout, system_center, system_hit, hit};
 +#[cfg(test)]
 +pub(crate) use layout::dock_right_hit;
 +pub(crate) use layout::tray_gap;
@@ -812,7 +844,7 @@ index ddb6474e75daf2ec6c5722b34fc3cf5740f94f4d..99e9149144344b900a79b8bf5025fb27
  use build::note_seen;
  
 diff --git a/plugins/topbar/src/buttons/status.rs b/plugins/topbar/src/buttons/status.rs
-index 61ad43242f554f087e5702d440f6105c78f460d6..f1093d8d4102c7f42074227ee2c420bd2e8fd389 100644
+index 6e210099daf588cf16e1b33cee54ae7e8ee9505b..f0790cbc2ccb32a86201e3ffd8b2e5dd5a57ae41 100644
 --- a/plugins/topbar/src/buttons/status.rs
 +++ b/plugins/topbar/src/buttons/status.rs
 @@ -14,9 +14,12 @@ pub(crate) unsafe fn win_meta(w: HWND) -> (String, HICON) {
@@ -831,7 +863,7 @@ index 61ad43242f554f087e5702d440f6105c78f460d6..f1093d8d4102c7f42074227ee2c420bd
          }
          m.insert(w as usize, (pid, now, v.0.clone(), v.1));
      });
-@@ -72,7 +75,9 @@ pub(crate) fn refresh_status() {
+@@ -115,7 +118,9 @@ pub(crate) fn refresh_status() {
      if !quiet::on() {
          rem::check(); // a reminder that fell due pops up; with "Do not disturb" on it waits
      }
@@ -842,7 +874,7 @@ index 61ad43242f554f087e5702d440f6105c78f460d6..f1093d8d4102c7f42074227ee2c420bd
      unsafe {
          shelf::update(); // the notch's clock and apps
          second::notches();
-@@ -121,12 +126,28 @@ pub(crate) fn refresh_status() {
+@@ -170,12 +175,28 @@ pub(crate) fn refresh_status() {
          refresh_discord();
      }
      unsafe {
@@ -872,7 +904,7 @@ index 61ad43242f554f087e5702d440f6105c78f460d6..f1093d8d4102c7f42074227ee2c420bd
                      DestroyIcon(x.icon);
                  }
                  alive
-@@ -135,6 +156,10 @@ pub(crate) fn refresh_status() {
+@@ -184,6 +205,10 @@ pub(crate) fn refresh_status() {
          });
          if gone {
              fly_refresh(); // the open overflow flyout kept drawing the dead icon until the pointer moved over it (#737)
@@ -976,7 +1008,7 @@ index 0000000000000000000000000000000000000000..b812f559e4818920330d451a988e0856
 +    }
 +}
 diff --git a/plugins/topbar/src/clock.rs b/plugins/topbar/src/clock.rs
-index 4a91ce928f8c804d79dbba054c954e99874b7799..e70136c5fd9825e5c9bba741eefdf1e976ecae03 100644
+index b87229aee74f707e4fa36489fed185c1e45f20f2..a5ab42702a3fa75bbadf5705abc303c91b04c35a 100644
 --- a/plugins/topbar/src/clock.rs
 +++ b/plugins/topbar/src/clock.rs
 @@ -22,7 +22,9 @@ pub(super) unsafe fn clock_texts_on(side: bool) -> (String, String) {
@@ -989,8 +1021,8 @@ index 4a91ce928f8c804d79dbba054c954e99874b7799..e70136c5fd9825e5c9bba741eefdf1e9
 +    texts
  }
  
- /// How the user's region counts weeks (Windows' regional format). Monday and four days, as in ISO 8601, when Windows does not say.
-@@ -115,7 +117,7 @@ fn seconds_change_time_without_changing_date() {
+ /// Stable inputs for the horizontal clock's natural-width reservation.
+@@ -154,7 +156,7 @@ fn seconds_change_time_without_changing_date() {
  /// time); absent or not a whole number from -12 to 14 = the system's local time. clock-24h.txt: "1" = 24-hour HH:mm,
  /// "0" = the locale's format; absent = 24-hour when a fixed offset is set, the locale's format otherwise.
  pub(super) fn clock_cfg_file(name: &str) -> Option<PathBuf> {
@@ -1515,7 +1547,7 @@ index 0000000000000000000000000000000000000000..22ec5012c5087aac777df253c0b6daef
 +    assert!(should_run_settled(Some(a), None));
 +}
 diff --git a/plugins/topbar/src/events.rs b/plugins/topbar/src/events.rs
-index 0b0301819fc8dd124b408f9e41596cea194fd31e..d88c6f321357bd300272e84d9806181c335e8477 100644
+index 084a86cdce169cd2c1296116969df960530db9ad..b72b1fc8df9d681c188ddcecf61204215b379a1f 100644
 --- a/plugins/topbar/src/events.rs
 +++ b/plugins/topbar/src/events.rs
 @@ -33,6 +33,14 @@ pub(super) unsafe fn repaint_if_changed(hwnd: HWND, tick: bool) {
@@ -1533,7 +1565,7 @@ index 0b0301819fc8dd124b408f9e41596cea194fd31e..d88c6f321357bd300272e84d9806181c
      }
      let (last, _) = SIG.get();
      let s = view_sig();
-@@ -141,6 +149,10 @@ pub(super) unsafe extern "system" fn win_event(_: windows_sys::Win32::UI::Access
+@@ -159,6 +167,10 @@ pub(super) unsafe extern "system" fn win_event(_: windows_sys::Win32::UI::Access
              win_event_relevant(ev, known, top, visible, tool_only, uncombine())
          }
      };
@@ -1544,8 +1576,8 @@ index 0b0301819fc8dd124b408f9e41596cea194fd31e..d88c6f321357bd300272e84d9806181c
      if relevant && !WIN_DIRTY.replace(true) {
          SetTimer(bar, 8, 30, None);
      }
-@@ -171,6 +183,7 @@ pub(super) unsafe fn view_sig() -> u64 {
-     (style().name(), p.bg, p.text, p.accent, i18n::style::bar_opacity(), opt(Opt::FlatBar), i18n::style::glass_cfg(), i18n::style::icon_size(), i18n::style::custom_colors()).hash(&mut h);
+@@ -189,6 +201,7 @@ pub(super) unsafe fn view_sig() -> u64 {
+     (style().name(), p.bg, p.text, p.accent, i18n::style::bar_opacity(), opt(Opt::OpaqueMaximized), opt(Opt::FlatBar), opt(Opt::NoTrayLine), i18n::style::glass_cfg(), i18n::style::icon_size(), i18n::style::custom_colors()).hash(&mut h);
      PINS.with_borrow(|pins| pins.iter().for_each(|p| (p.icon as usize, p.file_manager).hash(&mut h)));
      TAPPS.with_borrow(|t| t.iter().for_each(|x| (x.hwnd as usize, x.uid, x.icon as usize, x.hidden, &x.tip).hash(&mut h)));
 +    (favorites::indices(), menubar::drawer()).hash(&mut h);
@@ -1997,10 +2029,10 @@ index 0000000000000000000000000000000000000000..dc5d9f5cb94dcf4065187dc240d370c2
 +    }
 +}
 diff --git a/plugins/topbar/src/fullscreen/autohide.rs b/plugins/topbar/src/fullscreen/autohide.rs
-index 4bb2e5ecbb4f443a965403f9325c3f5c1458db47..dc3ad27013ef0c4d6db5faebbc2b3967386efb52 100644
+index c22f316ed3a0a9e3d8f45fff4391d8c7e6cdeca8..9a6a53d15ab7b809fbe5bfa0dd2c8378adae12b3 100644
 --- a/plugins/topbar/src/fullscreen/autohide.rs
 +++ b/plugins/topbar/src/fullscreen/autohide.rs
-@@ -147,7 +147,7 @@ pub(crate) unsafe fn classic_menu_on(mon: windows_sys::Win32::Graphics::Gdi::HMO
+@@ -164,7 +164,7 @@ pub(crate) unsafe fn classic_menu_on(mon: windows_sys::Win32::Graphics::Gdi::HMO
  }
  
  pub(crate) unsafe fn tray_in_use() -> bool {
@@ -2009,7 +2041,7 @@ index 4bb2e5ecbb4f443a965403f9325c3f5c1458db47..dc3ad27013ef0c4d6db5faebbc2b3967
  }
  
  unsafe fn point_in_visible_wnd(hwnd: HWND, pt: POINT) -> bool {
-@@ -178,7 +178,7 @@ pub(crate) unsafe fn primary_keep_open(pt: POINT, pointer_over_bar: bool) -> Kee
+@@ -196,7 +196,7 @@ pub(crate) unsafe fn primary_keep_open(pt: POINT, pointer_over_bar: bool) -> Kee
          pointer_over_bar,
          pointer_over_popup: pointer_over_primary_popup(pt),
          flyout_open: fly::open_on(hmon),
@@ -2019,7 +2051,7 @@ index 4bb2e5ecbb4f443a965403f9325c3f5c1458db47..dc3ad27013ef0c4d6db5faebbc2b3967
          preview_open: thumbs::preview_open_on_primary(),
          switcher_open: SWITCHING.load(Relaxed) || (!sw.is_null() && IsWindowVisible(sw) != 0),
 diff --git a/plugins/topbar/src/fullscreen/dock.rs b/plugins/topbar/src/fullscreen/dock.rs
-index f7f0892c032383c79ad2bd7ab84fdf189cbc0704..f83e62b7beffa384cb533c25ddb2e9064e45db21 100644
+index 928099c055f409889bce734ce741a495c0863847..853addb4fd849990399449d2a3646a0d7f595b76 100644
 --- a/plugins/topbar/src/fullscreen/dock.rs
 +++ b/plugins/topbar/src/fullscreen/dock.rs
 @@ -83,6 +83,49 @@ pub(crate) unsafe fn front_covers(bar_wnd: HWND, bar: [i32; 4]) -> bool {
@@ -2072,30 +2104,29 @@ index f7f0892c032383c79ad2bd7ab84fdf189cbc0704..f83e62b7beffa384cb533c25ddb2e906
  /// Where the shown main bar is.
  unsafe fn bar_area() -> [i32; 4] {
      if vert() {
-@@ -141,7 +184,7 @@ pub(crate) fn hide_delay() -> u64 {
- pub(crate) unsafe fn fs_update(hwnd: HWND) {
-     update_remote_fg(GetForegroundWindow());
+@@ -152,7 +195,7 @@ pub(crate) unsafe fn fs_update(hwnd: HWND) {
+     update_remote_fg(fg);
+     if sample_exclusive_on_fg(fg) { notify_ui::on_fullscreen(true); }
      second::update(hwnd);
 -    let revealed = bar_revealed();
 +    let revealed = bar_revealed() || native_start_open();
-     let fs = hide_for_fullscreen(fs_settled(fullscreen_now(hwnd)), fly::is_open(fly::Kind::Start) || revealed);
+     let fs = hide_for_fullscreen(fs_settled(fullscreen_now(hwnd)), flyout_holds_bar(fly::open_kind(), fly::open_on(crate::barmon::hmon())) || revealed);
      // a fullscreen game keeps the screen: the pointer at the bottom edge does not bring the bar (games park it at the
      // edges all the time); Win opens Start, which brings the bar with it
-@@ -149,8 +192,11 @@ pub(crate) unsafe fn fs_update(hwnd: HWND) {
+@@ -160,8 +203,11 @@ pub(crate) unsafe fn fs_update(hwnd: HWND) {
      GetCursorPos(&mut pt);
      // auto-hide: the bar leaves after HideDelay once nothing keeps it open (pointer, flyout, tray overflow, previews, menus, settings)
      let now = now_ms();
--    let over = primary_over_edge(second::current_edge(), crate::barmon::rect(), bar_h(), dock_gap(), BAR_P.get() > 0.0, (pt.x, pt.y))
--        || shelf::under(pt);
 +    let [ml, mt, mr, mb] = crate::barmon::rect();
-+    let (sw, sh) = (mr - ml, mb - mt);
-+    let on_main = on_primary(pt.x - ml, pt.y - mt, sw, sh);
++    let on_main = (ml..mr).contains(&pt.x) && (mt..mb).contains(&pt.y);
 +    let capsule = dock_glass::selected() && !vert() && !at_top();
-+    let over = if capsule { on_main && capsule_over(pt.x, pt.y, mb, bar_area(), BAR_P.get() > 0.0) || shelf::under(pt) } else { primary_over_edge(second::current_edge(), crate::barmon::rect(), bar_h(), dock_gap(), BAR_P.get() > 0.0, (pt.x, pt.y)) || shelf::under(pt) };
+     let over = crate::barmon::with_others(|others| {
+-        primary_over_edge(second::current_edge(), crate::barmon::rect(), others, bar_h(), dock_gap(), crate::edge::edge_px(), BAR_P.get() > 0.0, (pt.x, pt.y))
++        if capsule { on_main && capsule_over(pt.x, pt.y, mb, bar_area(), BAR_P.get() > 0.0) } else { primary_over_edge(second::current_edge(), crate::barmon::rect(), others, bar_h(), dock_gap(), crate::edge::edge_px(), BAR_P.get() > 0.0, (pt.x, pt.y)) }
+     }) || shelf::under(pt);
      if mac_dock() {
          mac::fit_app(GetForegroundWindow()); // a window just maximized gets its app's height without waiting for the 1 s tick
-     }
-@@ -158,7 +204,10 @@ pub(crate) unsafe fn fs_update(hwnd: HWND) {
+@@ -170,7 +216,10 @@ pub(crate) unsafe fn fs_update(hwnd: HWND) {
      let keep = primary_keep_open(pt, over);
      let hides = mac_cov || match i18n::style::autohide_mode() {
          i18n::style::AutoHide::Always => true,
@@ -2107,16 +2138,16 @@ index f7f0892c032383c79ad2bd7ab84fdf189cbc0704..f83e62b7beffa384cb533c25ddb2e906
          i18n::style::AutoHide::Off => dock_covered(),
      };
      // out of a full-screen app's way at once; auto-hide waits for the pointer and popups to be gone
-@@ -183,6 +232,7 @@ pub(crate) unsafe fn fs_update(hwnd: HWND) {
-     if DESK_HIDE.swap(desk, Relaxed) != desk {
+@@ -190,6 +239,7 @@ pub(crate) unsafe fn fs_update(hwnd: HWND) {
+     if changed || should_reveal_autohide(desk, fs, BAR_P.get(), IsWindowVisible(hwnd) != 0, bar_sliding()) {
          bar_anim(hwnd);
      }
 +    menubar::visibility(fs);
      if FULLSCREEN.swap(fs, Relaxed) != fs {
          island::wake(); // hides over a fullscreen app, comes back after it
-         if fs {
+         notify_ui::on_fullscreen(fs);
 diff --git a/plugins/topbar/src/geometry.rs b/plugins/topbar/src/geometry.rs
-index 9641efb353ee5d73f7ad87bf2bb6c570197e1394..1c96279b5a8035231c984e3954f17c6441df0c0e 100644
+index 00e8913a47d1a98001343df74dbf2e020ea27972..ff77dfd5cef01b6bf940d345984eedc32ba056e1 100644
 --- a/plugins/topbar/src/geometry.rs
 +++ b/plugins/topbar/src/geometry.rs
 @@ -65,7 +65,7 @@ pub(super) unsafe fn axis_len() -> i32 {
@@ -2154,50 +2185,40 @@ index 9641efb353ee5d73f7ad87bf2bb6c570197e1394..1c96279b5a8035231c984e3954f17c64
  }
  
  pub(super) fn lang_slot() -> i32 {
-@@ -171,17 +172,17 @@ pub(super) fn lang_slot() -> i32 {
+@@ -170,21 +171,22 @@ pub(super) fn lang_slot() -> i32 {
+     if opt(Opt::NoLang) != 0 {
          return 0;
      }
-     // A single CJK layout indicator needs less room than a three-letter tag.
--    if !vert() && !has_icon() && LANG_LABEL.with_borrow(|s| s.chars().count() == 1) { 28 } else { SYS_LANG }
-+    if !vert() && (!has_icon() || ime_width() > 0) && LANG_LABEL.with_borrow(|s| s.chars().count() == 1) { 28 } else { SYS_LANG }
+-    tray_grid::metrics().lang
++    if dock() && !vert() && (!has_icon() || ime_width()>0) && LANG_LABEL.with_borrow(|s|s.chars().count()==1) { 28 } else { tray_grid::metrics().lang }
  }
  
  /// The network icon's slot, 0 when it is hidden (topbar-no-network.txt).
  pub(super) fn net_slot() -> i32 {
--    if opt(Opt::NoNet) != 0 { 0 } else { SYS_WIFI }
-+    if dock() || opt(Opt::NoNet) != 0 { 0 } else { SYS_WIFI }
+-    if opt(Opt::NoNet) != 0 { 0 } else if winrust_common::style::caelestia() { paint::STATUS_SLOT } else { tray_grid::metrics().wifi }
++    if dock() || opt(Opt::NoNet) != 0 { 0 } else if winrust_common::style::caelestia() { paint::STATUS_SLOT } else { tray_grid::metrics().wifi }
  }
  
  /// The sound icon's slot, 0 when it is hidden (topbar-no-sound.txt).
  pub(super) fn vol_slot() -> i32 {
--    if opt(Opt::NoSound) != 0 { 0 } else { SYS_VOL }
-+    if opt(Opt::NoSound) != 0 { 0 } else if dock() { 28 } else { SYS_VOL }
+-    if opt(Opt::NoSound) != 0 { 0 } else if winrust_common::style::caelestia() { paint::STATUS_SLOT } else { tray_grid::metrics().vol }
++    if opt(Opt::NoSound) != 0 { 0 } else if dock() { 28 } else if winrust_common::style::caelestia() { paint::STATUS_SLOT } else { tray_grid::metrics().vol }
  }
  
- /// The width of the right group: exactly what paint() draws at those offsets. A wider slot was a hole between the
-@@ -190,9 +191,8 @@ pub(super) fn sys_w() -> i32 {
-     if mac_dock() {
+ /// The PC battery slot (icon + percentage), 0 when no battery is present.
+ pub(super) fn bat_slot() -> i32 {
++    if dock() && BAT.get().0 >= 0 {return SYS_BAT_W + 8 + SYS_BAT_PCT;}
+     if BAT.get().0 < 0 { 0 } else if winrust_common::style::caelestia() { paint::STATUS_SLOT } else { tray_grid::metrics().bat }
+ }
+ 
+@@ -199,6 +201,7 @@ pub(super) fn sys_w() -> i32 {
+     if !tray_grid::active() {
          return unsafe { mac::status().0.w }; // the Oxid dock lays the group out by its symbols' ink
      }
--    let devs = if vert() { 0 } else { SYS_DEV * devbat::list().len() as i32 }; // the side bar is too narrow for them
--    let pill = net_slot() + vol_slot() + devs + if BAT.get().0 >= 0 { SYS_BAT } else { 0 };
--    sc(lang_slot() + if pill > 0 { pill + SYS_END } else { 0 })
-+    let devs = if vert() || dock() { 0 } else { SYS_DEV * devbat::list().len() as i32 }; // Dock omits peripheral battery; side bar is too narrow for them
-+    sc(lang_slot() + net_slot() + vol_slot() + SYS_END + devs + if BAT.get().0 >= 0 { SYS_BAT } else { 0 })
- }
- 
- /// Width and height of `s` in the font `f` of `dc`.
-@@ -224,7 +224,9 @@ pub(super) fn clock_width_for(dock: bool) -> i32 {
-             return w;
-         }
-         let (tm, dt) = clock_texts();
--        let w = clock_cell_w(text_size(dc, f_bold, &tm).0, text_size(dc, f_small, &dt).0);
-+        let tw = text_size(dc, f_bold, &tm).0;
-+        let dw = text_size(dc, f_small, &dt).0;
-+        let w = if dock { (tw.max(dw) + 2 * sc(CLOCK_PAD)).max(sc(56)) } else { clock_cell_w(tw, dw) };
-         DeleteDC(dc);
-         w
-     }
++    if dock() { return sc(lang_slot()+net_slot()+vol_slot()+bat_slot()+2); }
+     let g = tray_grid::metrics();
+     if winrust_common::style::caelestia() {
+         // the side bar's own equal slots
 diff --git a/plugins/topbar/src/icon_contrast.rs b/plugins/topbar/src/icon_contrast.rs
 index 40877fbac553de56f02ac8611a48bc2f349acc83..0deecbc415db1f5049c66cf6ff501b434166ea5f 100644
 --- a/plugins/topbar/src/icon_contrast.rs
@@ -2267,10 +2288,10 @@ index 40877fbac553de56f02ac8611a48bc2f349acc83..0deecbc415db1f5049c66cf6ff501b43
          // mostly dark glyph with a red mark: app icons with coloured accents stay untouched
          let mut dark = [0xff000000, 0xff000000, 0xff000000, 0xff000000, 0xffff0000, 0, 0, 0];
 diff --git a/plugins/topbar/src/layout_state.rs b/plugins/topbar/src/layout_state.rs
-index b5b54ede471258566d6db1b1e2bd0c89d55e448b..1241fd814c68031d1fdee829f0f6a86f1a9473a8 100644
+index ca741131927f1e0b5f4bbf0c406d62ec068ac0ea..3109f43ca15864ba276a3c7d214631e6ecac361e 100644
 --- a/plugins/topbar/src/layout_state.rs
 +++ b/plugins/topbar/src/layout_state.rs
-@@ -192,6 +192,10 @@ pub(crate) unsafe fn tip_cx(l: &Layout, h: i32) -> i32 {
+@@ -202,6 +202,10 @@ pub(crate) unsafe fn tip_cx(l: &Layout, h: i32) -> i32 {
          SEARCH | TASKVIEW if mac_dock() => mac::lead_cx(h),
          BELL => mac::bell_x(l) + mac::bell_w() / 2,
          SEARCH | TASKVIEW => l.lead_pos(h).unwrap_or(l.x0) + l.bw / 2,
@@ -2282,7 +2303,7 @@ index b5b54ede471258566d6db1b1e2bd0c89d55e448b..1241fd814c68031d1fdee829f0f6a86f
          SHOWDESK if win7() && !vert() => l.showdesk_x + sc(showdesk_w() / 2),
          SHOWDESK => l.showdesk_x + sc(3),
 diff --git a/plugins/topbar/src/liquid/capture.rs b/plugins/topbar/src/liquid/capture.rs
-index ede619cef5f73b1afb11cb59ce56122ed9e680a9..9248d4cf7f3dd6f7bc25be9b20696620daea3cde 100644
+index c3f0bf95ca51dd472a3474ba8f84a7def433e7fe..3c1a84f7500add6226aa62bb3cd09aadd685d788 100644
 --- a/plugins/topbar/src/liquid/capture.rs
 +++ b/plugins/topbar/src/liquid/capture.rs
 @@ -237,8 +237,8 @@ pub(crate) fn note(what: &str) {
@@ -2339,7 +2360,7 @@ index 7351a369c2df47d58ba74c984f6696d0aaba442f..2f8fe14316021c6a1f2ebb6fdac88542
                  }
              }
 diff --git a/plugins/topbar/src/liquid/gpu.rs b/plugins/topbar/src/liquid/gpu.rs
-index fef323522dba5e99ed0e715d7055d89da97ef716..5adf3a2532b46151d069854fe410b30d44fcdb49 100644
+index 4001454e9dbd29d838a6c7352d5fa97e690d77f7..7115147c2e5d8cee2225157cc944e35cf133ba2a 100644
 --- a/plugins/topbar/src/liquid/gpu.rs
 +++ b/plugins/topbar/src/liquid/gpu.rs
 @@ -182,7 +182,7 @@ pub(crate) fn stop() {
@@ -2350,7 +2371,7 @@ index fef323522dba5e99ed0e715d7055d89da97ef716..5adf3a2532b46151d069854fe410b30d
 +    let style_glass = crate::style().glass() || crate::dock_glass::enabled();
      if !style_glass {
          stop();
-     } else if !needs_gpu(style_glass, winrust_common::style::glass_cfg().liquid) {
+     } else if !wanted() {
 @@ -271,7 +271,27 @@ impl App for Scene {
          // the shape is switched off (the window is exactly the shape: a shadow or a spill would be cut off square).
          let k = self.clarity.clamp(0.0, 1.0);
@@ -2381,7 +2402,7 @@ index fef323522dba5e99ed0e715d7055d89da97ef716..5adf3a2532b46151d069854fe410b30d
              Material {
                  refraction: mix(r.refraction, c.refraction, t),
 diff --git a/plugins/topbar/src/liquid/mod.rs b/plugins/topbar/src/liquid/mod.rs
-index 2cf5cb0284bddaae4fc8379401ffb747c2156968..4a875bd77aef8ee6c6f222db493d340cec9c977f 100644
+index ac02d5b7b1cb02aab45adf6e0083248fff6d8dfa..91e7d2c2177cbdd83938b36be8c34e1f2f85cbd8 100644
 --- a/plugins/topbar/src/liquid/mod.rs
 +++ b/plugins/topbar/src/liquid/mod.rs
 @@ -32,6 +32,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -2393,7 +2414,7 @@ index 2cf5cb0284bddaae4fc8379401ffb747c2156968..4a875bd77aef8ee6c6f222db493d340c
      /// Start, menus and panels: thicker, so text over busy windows stays legible.
      Panel,
      /// Small labels over the dock: a plain fill, no glass (they come and go with the pointer).
-@@ -58,11 +60,11 @@ pub(crate) fn needs_gpu(style_glass: bool, cfg_liquid: bool) -> bool {
+@@ -58,7 +60,7 @@ pub(crate) fn needs_gpu(style_glass: bool, cfg_liquid: bool) -> bool {
  
  /// Whether Liquid Glass GPU rendering is currently active for the bar's style and config.
  pub(crate) fn enabled() -> bool {
@@ -2401,6 +2422,8 @@ index 2cf5cb0284bddaae4fc8379401ffb747c2156968..4a875bd77aef8ee6c6f222db493d340c
 +    needs_gpu(crate::style().glass() || crate::dock_glass::enabled(), winrust_common::style::glass_cfg().liquid)
  }
  
+ /// Whether any dock needs the renderer: the main one, or another monitor's with settings of its own.
+@@ -69,5 +71,5 @@ pub(super) fn wanted() -> bool {
  pub(crate) use capture::{aside, forget, home, note, refresh};
  pub(crate) use gpu::{ready, stop, sync_gpu, warm};
  pub(crate) use strip::repaint_strip;
@@ -2408,7 +2431,7 @@ index 2cf5cb0284bddaae4fc8379401ffb747c2156968..4a875bd77aef8ee6c6f222db493d340c
 +pub(crate) use surface::{active, base, capsule, finish, palette, present};
  pub(crate) use tilt_fill::{Span, adopt, fill, frame, release, tilt};
 diff --git a/plugins/topbar/src/liquid/surface.rs b/plugins/topbar/src/liquid/surface.rs
-index d3a14e5d92ac172723a1e926cccf322f797e2ae4..318dde53a3bc996389348d6c15a0780ef3f2e11f 100644
+index e64f982d1f6acf0a00d9b9adca030c8074a09f50..b091ed133f22b06dc71fef5a34b9cdf0df8c937c 100644
 --- a/plugins/topbar/src/liquid/surface.rs
 +++ b/plugins/topbar/src/liquid/surface.rs
 @@ -6,16 +6,93 @@ use super::fade::{Key, fade_frame};
@@ -2504,7 +2527,7 @@ index d3a14e5d92ac172723a1e926cccf322f797e2ae4..318dde53a3bc996389348d6c15a0780e
 +    let capsule = mat == Mat::Capsule;
 +    let light = if capsule { crate::style().light() } else { winrust_common::style::mac_light() };
      let gpu = cfg.liquid && mat != Mat::Label;
-     if gpu { warm(); } else if !cfg.liquid { super::gpu::stop_worker(); }
+     if gpu { warm(); } else if !cfg.liquid && !super::wanted() { super::gpu::stop_worker(); }
      let id = hwnd as isize;
 @@ -29,7 +106,7 @@ pub(crate) unsafe fn base(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i3
      let (vr, vb) = (vx + GetSystemMetrics(SM_CXVIRTUALSCREEN), vy + GetSystemMetrics(SM_CYVIRTUALSCREEN));
@@ -2604,7 +2627,7 @@ index d3a14e5d92ac172723a1e926cccf322f797e2ae4..318dde53a3bc996389348d6c15a0780e
          picture(file, frame, w, h);
          return; // never handed to Windows: the panel stays unseen and clicks pass through where it would be
 diff --git a/plugins/topbar/src/liquid/tilt_fill.rs b/plugins/topbar/src/liquid/tilt_fill.rs
-index 73665821e82f90b889c08c56259617836ef4304a..7f83e3c1aea43f72912c627fd19f66bf2964e62c 100644
+index 85531b088ff6226b94efa38b58fcd4cc610bda3a..14098375329846d569047577bd535399aabb854a 100644
 --- a/plugins/topbar/src/liquid/tilt_fill.rs
 +++ b/plugins/topbar/src/liquid/tilt_fill.rs
 @@ -170,6 +170,11 @@ impl Drop for Frame {
@@ -2620,7 +2643,7 @@ index 73665821e82f90b889c08c56259617836ef4304a..7f83e3c1aea43f72912c627fd19f66bf
  fn blend(p: &mut u32, src: [f32; 3], a: f32) {
      if a >= 0.996 {
 diff --git a/plugins/topbar/src/mac/anim.rs b/plugins/topbar/src/mac/anim.rs
-index 34bb32a994e491b35a04bc69ce3f6666f0037ac2..31932a44404d9252fbbb00c8349e6d785c8615b2 100644
+index f9290e955a9645f1cfae615c0758a823f1303e75..390b9162a2c3e43e266bf0387a93e0b0f134b398 100644
 --- a/plugins/topbar/src/mac/anim.rs
 +++ b/plugins/topbar/src/mac/anim.rs
 @@ -60,9 +60,34 @@ pub(crate) unsafe fn under(fg: HWND, hwnd: HWND) -> (bool, [i32; 4]) {
@@ -2675,9 +2698,9 @@ index 34bb32a994e491b35a04bc69ce3f6666f0037ac2..31932a44404d9252fbbb00c8349e6d78
 -    }
      corner_place(hwnd);
      // the bell's number: notif::poll asks Windows now and then (in a thread), the answer is counted here
-     if i18n::style::glass_cfg().bell {
-@@ -93,14 +108,6 @@ pub(crate) unsafe fn tick(hwnd: HWND) {
-             InvalidateRect(hwnd, null(), 0);
+     if i18n::style::glass_cfg().bell || second::any_bell() {
+@@ -94,14 +109,6 @@ pub(crate) unsafe fn tick(hwnd: HWND) {
+             second::invalidate();
          }
      }
 -    if IsWindowVisible(hwnd) == 0 {
@@ -2692,7 +2715,7 @@ index 34bb32a994e491b35a04bc69ce3f6666f0037ac2..31932a44404d9252fbbb00c8349e6d78
  
  /// An app starts (or asks for attention): its icon bounces until a window shows up (at most a few seconds).
 diff --git a/plugins/topbar/src/mac/draw.rs b/plugins/topbar/src/mac/draw.rs
-index 5a4424d49a52786cab79bb9d3b9e3c3b6c0c1468..da071cec5c812a19c90a53dffdfc49a34e27fe4f 100644
+index 38d12483bc83a2c50eebdc623840b46f2105c4fb..0d0644d49dec5967ef73b9ef3fa8e30ae908cfcd 100644
 --- a/plugins/topbar/src/mac/draw.rs
 +++ b/plugins/topbar/src/mac/draw.rs
 @@ -83,6 +83,7 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
@@ -2703,7 +2726,7 @@ index 5a4424d49a52786cab79bb9d3b9e3c3b6c0c1468..da071cec5c812a19c90a53dffdfc49a3
                  Some(p) => PINS.with_borrow(|pins| pins.get(p).map_or(null_mut(), |p| p.icon)),
                  None => b.icon,
              };
-@@ -222,7 +223,7 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
+@@ -225,7 +226,7 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
      }
      let cb = cell(l.clock.0, l.clock.1 - l.clock.0);
      wash(dc, cb, lit(CLOCK, hot == CLOCK || fly::is_open(fly::Kind::Cal) && !fly::month_only()), sc(8));
@@ -2713,10 +2736,10 @@ index 5a4424d49a52786cab79bb9d3b9e3c3b6c0c1468..da071cec5c812a19c90a53dffdfc49a3
      winrust_common::dwrite::finish_text_frame();
  }
 diff --git a/plugins/topbar/src/mac/labels.rs b/plugins/topbar/src/mac/labels.rs
-index b9cfadb39182f7d3fbfdb623eeb0f2dcce011158..bd87247b0d8b6de2232f7cfe035d11a14092f094 100644
+index 2560ab95e66c004bb8bbf9d91a1ee4bc548fa6b8..c7855f4a8915f3b54f50d908b0e888dc25f03c68 100644
 --- a/plugins/topbar/src/mac/labels.rs
 +++ b/plugins/topbar/src/mac/labels.rs
-@@ -95,14 +95,7 @@ pub(crate) unsafe fn label(i: i32) -> String {
+@@ -100,14 +100,7 @@ pub(crate) unsafe fn label(i: i32) -> String {
      }
  }
  
@@ -2734,19 +2757,19 @@ index b9cfadb39182f7d3fbfdb623eeb0f2dcce011158..bd87247b0d8b6de2232f7cfe035d11a1
 +    clock_texts().0
  }
 diff --git a/plugins/topbar/src/mac/mod.rs b/plugins/topbar/src/mac/mod.rs
-index 16bceae56fc3067c9b91d2d0c75ad538659279e4..9ba45886d6fcc0048d2bc7d4906e9602e174c4dd 100644
+index 2e96ca15538c349ad5162479357c2ba4f6ba71b6..44e21e9e812ead209d7dc74395dd5507fd021dbf 100644
 --- a/plugins/topbar/src/mac/mod.rs
 +++ b/plugins/topbar/src/mac/mod.rs
-@@ -17,7 +17,7 @@ mod labels;
+@@ -18,7 +18,7 @@ mod labels;
  mod shapes;
  mod system;
  
 -pub(crate) use anim::{bounce, release_unused, tick, under};
 +pub(crate) use anim::{backdrop_tick, bounce, release_unused, tick, under};
+ pub(crate) use bell::{badge_label, bell_layout, bell_w, bell_x};
  pub(crate) use corner::{corner_hide, corner_place, covered, fit_app, floats};
  #[cfg(test)]
- pub(crate) use corner::corner_wanted;
-@@ -206,7 +206,7 @@ pub(crate) fn divider_room() -> i32 {
+@@ -213,7 +213,7 @@ pub(crate) fn divider_room() -> i32 {
  
  /// The air between the pieces of the right group (tray, status, clock).
  pub(crate) fn group_gap() -> i32 {
@@ -2756,10 +2779,10 @@ index 16bceae56fc3067c9b91d2d0c75ad538659279e4..9ba45886d6fcc0048d2bc7d4906e9602
  
  pub(crate) fn pad() -> i32 {
 diff --git a/plugins/topbar/src/main.rs b/plugins/topbar/src/main.rs
-index 9eebaaf105c022f06b17347a77c0d116cca72e6c..2d09e6ef77107a7f85ea5a55a3e63ef85bde8a4e 100644
+index 185896c40015b1270ff5c0633e63cda9f9048660..bbcb3824c8103d92a2dfcdb199115ce2a619d75e 100644
 --- a/plugins/topbar/src/main.rs
 +++ b/plugins/topbar/src/main.rs
-@@ -74,7 +74,15 @@ mod argus; // Argus's taskbar readings, hosted on the bar when its own taskbar i
+@@ -83,7 +83,15 @@ mod argus; // Argus's taskbar readings, hosted on the bar when its own taskbar i
  mod barmenu; // the bar's right-click menu: which items it has, in what order
  mod arrange; // the Windows 10 arrangements of the menu: cascade, stacked, side by side, and their undo
  mod agent; // Claude Code's hooks, shown in the island
@@ -2774,8 +2797,8 @@ index 9eebaaf105c022f06b17347a77c0d116cca72e6c..2d09e6ef77107a7f85ea5a55a3e63ef8
 +mod dock_glass;
  mod thumbs;
  mod fit;
- mod preview_material;
-@@ -120,6 +128,7 @@ mod touchpad; // the touchpad swipes taken over from Explorer: its setting, Raw
+ mod elevate; // "Run as administrator" through a normal-rights copy, so that UAC asks
+@@ -132,6 +140,7 @@ mod touchpad; // the touchpad swipes taken over from Explorer: its setting, Raw
  mod bar_state;
  mod layout_state;
  mod bar_click;
@@ -2783,7 +2806,7 @@ index 9eebaaf105c022f06b17347a77c0d116cca72e6c..2d09e6ef77107a7f85ea5a55a3e63ef8
  mod bar_proc;
  mod bar_timer;
  mod bar_input;
-@@ -154,6 +163,7 @@ use bar_proc::*;
+@@ -168,6 +177,7 @@ use bar_proc::*;
  pub(crate) use startup::{apply_main_scale, main_bar_scale};
  use {tray::*, link::*, status::*, run::*, shot::*, lang::*, settings::*};
  use grouping::{group_key, is_host};
@@ -2791,8 +2814,8 @@ index 9eebaaf105c022f06b17347a77c0d116cca72e6c..2d09e6ef77107a7f85ea5a55a3e63ef8
  use windows::{
      Win32::{
          Media::Audio::{Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eRender},
-@@ -179,7 +189,7 @@ use windows_sys::Win32::{
-         LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW},
+@@ -193,7 +203,7 @@ use windows_sys::Win32::{
+         LibraryLoader::{GetModuleHandleW, GetProcAddress},
          Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
          SystemInformation::{GetLocalTime, GetSystemTime, GetTickCount64},
 -        Threading::{OpenProcess, QueryFullProcessImageNameW, TerminateProcess},
@@ -2800,9 +2823,9 @@ index 9eebaaf105c022f06b17347a77c0d116cca72e6c..2d09e6ef77107a7f85ea5a55a3e63ef8
          Time::{FileTimeToSystemTime, SystemTimeToFileTime},
      },
      UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
-@@ -217,6 +227,17 @@ const WINX_POWER: [(&str, &str, &str, &str, &str, &str); 5] = [
+@@ -232,6 +242,17 @@ const WINX_POWER: [(&str, &str, &str, &str, &str, &str); 5] = [
  /// keeps them on their items: one item added on top once shifted them all, and U, U hibernated.
- const WINX_KEYS: [&str; 21] = ["b", "f", "o", "v", "y", "m", "w", "k", "g", "i", "t", "n", "e", "r", "d", "", "", "us", "uh", "ur", "uu"];
+ const WINX_KEYS: [&str; 22] = ["b", "f", "o", "v", "y", "m", "w", "k", "g", "i", "a", "t", "n", "e", "r", "d", "", "", "us", "uh", "ur", "uu"];
  
 +pub(crate) const DOUBAO_IME: i32 = -22;
 +pub(crate) const DRAWER: i32 = -20;
@@ -2818,38 +2841,9 @@ index 9eebaaf105c022f06b17347a77c0d116cca72e6c..2d09e6ef77107a7f85ea5a55a3e63ef8
  fn main() {
      winrust_common::launch::trust_env();
      winrust_common::crash::log_panics("topbar");
-diff --git a/plugins/topbar/src/main_tests.rs b/plugins/topbar/src/main_tests.rs
-index 780b484f00baec3cd96035823399cf4e9057ba34..2b671608f734aff6ad9471bc076e2df30876e1d6 100644
---- a/plugins/topbar/src/main_tests.rs
-+++ b/plugins/topbar/src/main_tests.rs
-@@ -487,13 +487,21 @@ mod bar_tests {
-         }
-         set_opt(Opt::NoLang, 0);
-         set_opt(Opt::NoNet, 0);
-+        let saved_sound = opt(Opt::NoSound);
-+        set_opt(Opt::NoSound, 0);
-+        assert_eq!(vol_slot(), if dock() { 28 } else { SYS_VOL });
-+        assert_eq!(net_slot(), if dock() { 0 } else { SYS_WIFI });
-         BAT.set((-1, false)); // a desktop: no battery in the group
--        assert_eq!(sys_w(), SYS_LANG + SYS_WIFI + SYS_VOL + SYS_END);
-+        assert_eq!(sys_w(), SYS_LANG + net_slot() + vol_slot() + SYS_END);
-         BAT.set((80, false));
--        assert_eq!(sys_w(), SYS_LANG + SYS_WIFI + SYS_VOL + SYS_BAT + SYS_END);
-+        assert_eq!(sys_w(), SYS_LANG + net_slot() + vol_slot() + SYS_BAT + SYS_END);
-         BAT.set((-1, false));
-         set_opt(Opt::NoNet, 1);
--        assert_eq!(sys_w(), SYS_LANG + SYS_VOL + SYS_END);
-+        assert_eq!(net_slot(), 0);
-+        assert_eq!(sys_w(), SYS_LANG + vol_slot() + SYS_END);
-+        set_opt(Opt::NoSound, 1);
-+        assert_eq!(sys_w(), SYS_LANG + SYS_END);
-+        set_opt(Opt::NoSound, saved_sound);
-         set_opt(Opt::NoNet, 0);
-     }
- 
 diff --git a/plugins/topbar/src/menubar.rs b/plugins/topbar/src/menubar.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a9da0b8a68924fc89f0025dc630bf53b2356b4e1
+index 0000000000000000000000000000000000000000..175c70d8c6aa9b9c1f0c88fe1e21406408522251
 --- /dev/null
 +++ b/plugins/topbar/src/menubar.rs
 @@ -0,0 +1,631 @@
@@ -3422,7 +3416,7 @@ index 0000000000000000000000000000000000000000..a9da0b8a68924fc89f0025dc630bf53b
 +        let end = 1600 - (sc(18) + shadow_pad());
 +        let clock_end = end - pocket_span();
 +        let clock_w_val = sc(64);
-+        let sys_w_val = sc(lang_slot() + net_slot() + vol_slot() + SYS_END);
++        let sys_w_val = sc(lang_slot() + net_slot() + vol_slot() + tray_grid::SYS_END_PAD);
 +        let wid_w_val = sc(30);
 +        let ime_w_val = ime_width();
 +        l.clock = (clock_end - clock_w_val, clock_end);
@@ -3485,13 +3479,13 @@ index 0000000000000000000000000000000000000000..a9da0b8a68924fc89f0025dc630bf53b
 +    assert_eq!(palette_hit_key(pad + 3 * pitch, 2, true, pad, pitch), NONE);
 +}
 diff --git a/plugins/topbar/src/paint/bar.rs b/plugins/topbar/src/paint/bar.rs
-index 8aa0cec58d4ac36431c5f597113434c7a474519c..ef7f613d963d0189777ea66b6a3dd25f5c060dc2 100644
+index 023e85c370bb2ade5379a49d30601a8fbc8215ff..a9dfb4afb85bc1234c575d167efe6882760199a2 100644
 --- a/plugins/topbar/src/paint/bar.rs
 +++ b/plugins/topbar/src/paint/bar.rs
-@@ -14,30 +14,31 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
+@@ -13,31 +13,32 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
      let h = cr.bottom;
      if cr.right <= 0 || h <= 0 { EndPaint(hwnd, &ps); return; }
-     let alpha = bar_alpha();
+     let alpha = bar_alpha_for(hwnd);
 -    let per_pixel = alpha < 255;
 -    let dib = style().glass() || per_pixel || crate::dim::enabled();
 +    let per_pixel = alpha < 255 || dock_glass::selected();
@@ -3508,6 +3502,7 @@ index 8aa0cec58d4ac36431c5f597113434c7a474519c..ef7f613d963d0189777ea66b6a3dd25f
          std::slice::from_raw_parts_mut(bits, (cr.right * h) as usize).fill(0);
      }
 -    let _frame = style().glass().then(|| liquid::frame(dc, bits, cr.right, h));
+     let mut bg = Vec::new();
 -    if style().glass() {
 +    let capsule = dock_glass::enabled() && liquid::capsule(hwnd, bits, cr.right, h);
 +    let _frame = (capsule || style().glass()).then(|| liquid::frame(dc, bits, cr.right, h));
@@ -3521,7 +3516,7 @@ index 8aa0cec58d4ac36431c5f597113434c7a474519c..ef7f613d963d0189777ea66b6a3dd25f
 +    } else if !capsule {
          // the background (gradient, facets, hairlines) is the same every frame: drawn once per size / style, then copied
          BitBlt(dc, 0, 0, cr.right, h, bg_layer(wdc, cr), 0, 0, SRCCOPY);
-         if per_pixel { BG_SNAP.with(|s| background(bits, cr.right, h, &mut s.borrow_mut())); }
+         if per_pixel { bg = take_background(bits, cr.right, h); }
      }
 -    let _pm = winrust_common::dwrite::premultiplied_scope(!style().glass() && alpha < 255);
 +    let _pm = winrust_common::dwrite::premultiplied_scope(!capsule && !style().glass() && (dock() || alpha < 255));
@@ -3539,7 +3534,7 @@ index 8aa0cec58d4ac36431c5f597113434c7a474519c..ef7f613d963d0189777ea66b6a3dd25f
      let mid = (top + bot) / 2;
      let cell = |x: i32, w: i32| RECT { left: x, top, right: x + w, bottom: bot };
      // a button being dragged follows the pointer (drawn last, on top); the others glide to their slots
-@@ -101,7 +102,19 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
+@@ -102,7 +103,19 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
              let act = b.wins.contains(&fg);
              let att = !act && flash_phase() && flashing_in(&b.wins); // flashing: blinks until it is activated (#129)
              let (th, ta, tp) = (if lifted { 1.0 } else { hv(i as i32, hot == i as i32) }, hv(2000 + i as i32, act), press_t(i as i32));
@@ -3560,7 +3555,7 @@ index 8aa0cec58d4ac36431c5f597113434c7a474519c..ef7f613d963d0189777ea66b6a3dd25f
                  let base = if labeled { mix(pal().bg, pal().text, 0.05) } else { pal().bg };
                  fill(dc, r, mix(mix(mix(base, pal().hover, th), active_bg, ta), pal().accent, 0.5 * tp), rad);
              } else if labeled || win98 || (win7_aero() && !b.wins.is_empty()) {
-@@ -109,7 +122,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
+@@ -110,7 +123,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
                  let base = if win98 { pal().bg } else { mix(pal().bg, pal().text, 0.05) };
                  fill(dc, r, base, rad);
              }
@@ -3569,7 +3564,7 @@ index 8aa0cec58d4ac36431c5f597113434c7a474519c..ef7f613d963d0189777ea66b6a3dd25f
                  fill(dc, r, mix(pal().bg, pal().accent, 0.4), rad);
              }
              if i == 0 {
-@@ -118,6 +131,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
+@@ -119,6 +132,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
                  continue;
              }
              let ic = match b.pin {
@@ -3577,7 +3572,7 @@ index 8aa0cec58d4ac36431c5f597113434c7a474519c..ef7f613d963d0189777ea66b6a3dd25f
                  Some(p) => PINS.with_borrow(|pins| pins.get(p).map_or(null_mut(), |p| p.icon)),
                  None => b.icon,
              };
-@@ -157,22 +171,94 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
+@@ -158,59 +172,39 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
          }
      });
  
@@ -3589,7 +3584,8 @@ index 8aa0cec58d4ac36431c5f597113434c7a474519c..ef7f613d963d0189777ea66b6a3dd25f
 +    }
 +
      // a hairline between the app buttons and the tray side
--    fill(dc, RECT { left: l.apps.0 - sc(5), top: mid - sc(9), right: l.apps.0 - sc(5) + 1, bottom: mid + sc(9) }, pal().line, 0);
+     if crate::opt(Opt::NoTrayLine) == 0 {
+-        fill(dc, RECT { left: l.apps.0 - sc(5), top: mid - sc(9), right: l.apps.0 - sc(5) + 1, bottom: mid + sc(9) }, pal().line, 0);
 +    let divider = l.apps.0 - tray_gap() / 2;
 +    let thickness = if dock() { sc(1).max(1) } else { 1 };
 +    let div_rect = RECT { left: divider, top: mid - sc(12), right: divider + thickness, bottom: mid + sc(12) };
@@ -3599,13 +3595,57 @@ index 8aa0cec58d4ac36431c5f597113434c7a474519c..ef7f613d963d0189777ea66b6a3dd25f
 +        let line = if dock() { mix(pal().bg, pal().text, 0.57) } else { pal().line };
 +        fill(dc, div_rect, line, 0);
 +    }
+     }
  
      if win98 { // the notification area is one sunken field
          fill(dc, RECT { left: l.apps.0 - sc(2), top, right: l.clock.1, bottom: bot }, mix(pal().bg, 0, 0.06), rad);
      }
  
+-    // tray apps
+-    let has_chevron = tray::chevron_shown();
+-    if has_chevron {
+-        glow(dc, TAPP, hot == TAPP, cell(l.apps.0, sc(24)), pal().bg, pal().hover, sc(8));
+-        SelectObject(dc, f_glyph);
+-        let open_tf = IsWindowVisible(TRAYFLY.get()) != 0;
+-        let turn = hv(TF_KEY, open_tf); // the chevron turns over as the flyout opens, and back
+-        let cc = cell(l.apps.0, sc(24));
+-        let chev_s = tray_grid::glyph_px_for_dpi(display_scale(), (tray_grid::metrics().glyph_box().1 / 2).max(5));
+-        chevron(dc, (cc.left + cc.right) / 2, mid, chev_s, if at_top() { 180.0 } else { 0.0 } + 180.0 * turn, mix(icon_ink(), pal().accent, turn));
+-    }
+-    SelectObject(dc, f_txt);
+-    let bar = bar_idx();
+-    TAPPS.with_borrow(|t| {
+-        for (k, &ix) in bar.iter().enumerate() {
+-            let (id, ti) = (k + 1, &t[ix]);
+-            let x = l.apps.0 + tray::tray_slot(k, has_chevron) as i32 * sc(24);
+-            glow(dc, TAPP + id as i32, hot == TAPP + id as i32, cell(x, sc(24)), pal().bg, pal().hover, sc(8));
+-            if !ti.icon.is_null() {
+-                let r = tray::main_icon_bounds(cr, x);
+-                let size = r.right - r.left;
+-                icon_contrast::draw_tray(dc, r.left, r.top, ti.icon, size);
+-                tray_attention(dc, ix, r.left, r.top, size);
+-            }
+-        }
+-    });
+-
+-    draw_widgets(dc, &l, top, bot, alpha);
+-    argus::place_tray(l.sys.0, l.sys.1, top, bot); // the tray stand-in Argus measures its strip's place from
+-    tray::note_notify_span(argus::tray_start(l.apps.0, l.sys.0), l.clock.1, cr.right, false);
+-    // system group: language on its own, then one pill for wifi + volume + battery (like Windows 11: they open one panel)
+-    paint_power(dc, &l, hot, f_glyph, |s, len| RECT { left: s, top, right: s + len, bottom: bot });
+-    tray_grid::paint_system_h(dc, &l, hot, top, bot, f_txt, f_bold);
+-
 +    status_row(dc, cr, &l, hot, top, bot);
-+    // time (semibold) over the date (dimmed); the cell is as wide as the wider line, so both get the same air
+     // time (semibold) over the date (dimmed); the cell is as wide as the wider line, so both get the same air
+-    if l.clock.1 > l.clock.0 {
+-        let cb = cell(l.clock.0, l.clock.1 - l.clock.0);
+-        glow(dc, CLOCK, hot == CLOCK || fly::is_open(fly::Kind::Cal) && !fly::month_only(), cb, pal().bg, pal().hover, sc(8));
+-        let (tm, dt) = clock_texts();
+-        SelectObject(dc, f_bold);
+-        text(dc, &tm, RECT { left: cb.left, top: cb.top, right: cb.right, bottom: if dt.is_empty() { cb.bottom } else { mid + sc(1) } }, pal().text, DT_CENTER);
+-        SelectObject(dc, f_small);
+-        text(dc, &dt, RECT { left: cb.left, top: mid - sc(1), right: cb.right, bottom: cb.bottom }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
+-    }
 +    let cb = cell(l.clock.0, l.clock.1 - l.clock.0);
 +    glow(dc, CLOCK, hot == CLOCK || fly::is_open(fly::Kind::Cal) && !fly::month_only(), cb, pal().bg, pal().hover, sc(8));
 +    let (tm, dt) = clock_texts();
@@ -3613,48 +3653,28 @@ index 8aa0cec58d4ac36431c5f597113434c7a474519c..ef7f613d963d0189777ea66b6a3dd25f
 +    text(dc, &tm, RECT { left: cb.left, top: cb.top, right: cb.right, bottom: mid + sc(1) }, pal().text, DT_CENTER);
 +    SelectObject(dc, f_small);
 +    text(dc, &dt, RECT { left: cb.left, top: mid - sc(1), right: cb.right, bottom: cb.bottom }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
-+    // Windows 7: the show-desktop strip at the bar's right end — layout() reserves sc(showdesk_w()) right of the
-+    // clock, and hit() sends a click there to SHOWDESK (#87's sliver, now wide enough to aim at)
-+    if win7() && !vert() {
-+        let sd = RECT { left: l.showdesk_x, top, right: cr.right, bottom: bot };
-+        let t = hv(SHOWDESK, hot == SHOWDESK);
-+        let p = pal();
-+        if t > 0.01 {
-+            fill(dc, sd, mix(mix(p.bg, p.text, 0.06), p.hover, t), 0);
-+        }
-+        let (hw, hx) = (sc(1).max(1), sd.left - sc(1).max(1));
-+        fill(dc, RECT { left: hx, top, right: hx + hw, bottom: bot }, mix(p.bg, p.line, 0.6 + 0.4 * t), 0);
-+    }
-+    winrust_common::dwrite::finish_text_frame();
-+    }
-+
+     // Windows 7: the show-desktop strip at the bar's right end — layout() reserves sc(showdesk_w()) right of the
+     // clock, and hit() sends a click there to SHOWDESK (#87's sliver, now wide enough to aim at)
+     if win7() && !vert() {
+@@ -226,7 +220,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
+     winrust_common::dwrite::finish_text_frame();
+     }
+ 
+-    if style().glass() {
 +    if capsule || style().glass() {
-+        liquid::present(hwnd, dc, bits, cr.right, h);
-+    } else if per_pixel {
-+        BG_SNAP.with(|s| present(hwnd, wdc, dc, bits, s.borrow().as_slice(), cr, alpha, per_pixel, crate::dim::amount(hwnd)));
-+    } else {
-+        present(hwnd, wdc, dc, bits, &[], cr, alpha, per_pixel, crate::dim::amount(hwnd));
-+    }
-+    SelectObject(dc, of);
-+    if BUSY.get() {
-+        winrust_common::frames::next(hwnd, 4); // next animation frame
-+    } else {
-+        KillTimer(hwnd, 4);
-+    }
-+    // the charging icon pulses: a repaint per step, only while charging, visible, and animations are on
-+    let (pct, ac) = BAT.get();
-+    if battery_moves(pct, ac) && winrust_common::motion::enabled() && IsWindowVisible(hwnd) != 0 && !FULLSCREEN.load(Relaxed) {
-+        SetTimer(hwnd, 9, CHARGE_STEP_MS as u32, None);
-+    } else { KillTimer(hwnd, 9); }
-+    EndPaint(hwnd, &ps);
-+}
-+
+         liquid::present(hwnd, dc, bits, cr.right, h);
+     } else if per_pixel {
+         present(hwnd, wdc, dc, bits, &bg, cr, alpha, per_pixel, crate::dim::amount(hwnd)); BG_SNAP.set(bg);
+@@ -247,6 +241,112 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
+     EndPaint(hwnd, &ps);
+ }
+ 
 +pub(super) unsafe fn status_row(dc: HDC, cr: RECT, l: &Layout, hot: i32, top: i32, bot: i32) {
 +    let [f_txt, _, f_glyph, f_bold] = bar_fonts();
 +    let mid = (top + bot) / 2;
 +    let cell = |x: i32, w: i32| RECT { left: x, top, right: x + w, bottom: bot };
-     // tray apps
-     let has_chevron = tray::chevron_shown();
++    // tray apps
++    let has_chevron = tray::chevron_shown();
 +    // Use the same hover geometry for all pinned icons, independent of their artwork.
 +    let compact = dock();
 +    let radius = sc(if compact { 7 } else { 8 });
@@ -3663,51 +3683,42 @@ index 8aa0cec58d4ac36431c5f597113434c7a474519c..ef7f613d963d0189777ea66b6a3dd25f
 +        let bg = if compact { tray_highlight(slot, sc(12)) } else { slot };
 +        glow(dc, key, hot == key, bg, pal().bg, pal().hover, radius);
 +    };
-     if has_chevron {
--        glow(dc, TAPP, hot == TAPP, cell(l.apps.0, sc(24)), pal().bg, pal().hover, sc(8));
++    if has_chevron {
 +        tray_glow(TAPP, l.apps.0);
-         SelectObject(dc, f_glyph);
-         let open_tf = IsWindowVisible(TRAYFLY.get()) != 0;
-         let turn = hv(TF_KEY, open_tf); // the chevron turns over as the flyout opens, and back
-         let cc = cell(l.apps.0, sc(24));
--        chevron(dc, (cc.left + cc.right) / 2, mid, icon_sc(5), if at_top() { 180.0 } else { 0.0 } + 180.0 * turn, mix(pal().text, pal().accent, turn));
-+        chevron(dc, (cc.left + cc.right) / 2, mid, icon_sc(5), if at_top() { 180.0 } else { 0.0 } + 180.0 * turn, if menubar::on() { pal().text } else { mix(pal().text, pal().accent, turn) });
-     }
-     SelectObject(dc, f_txt);
-     let bar = bar_idx();
-@@ -180,109 +266,88 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
-         for (k, &ix) in bar.iter().enumerate() {
-             let (id, ti) = (k + 1, &t[ix]);
-             let x = l.apps.0 + tray::tray_slot(k, has_chevron) as i32 * sc(24);
--            glow(dc, TAPP + id as i32, hot == TAPP + id as i32, cell(x, sc(24)), pal().bg, pal().hover, sc(8));
--            if !ti.icon.is_null() {
++        SelectObject(dc, f_glyph);
++        let open_tf = IsWindowVisible(TRAYFLY.get()) != 0;
++        let turn = hv(TF_KEY, open_tf); // the chevron turns over as the flyout opens, and back
++        let cc = cell(l.apps.0, sc(24));
++        let chev_s = tray_grid::glyph_px_for_dpi(display_scale(), (tray_grid::metrics().glyph_box().1 / 2).max(5));
++        chevron(dc, (cc.left + cc.right) / 2, mid, chev_s, if at_top() { 180.0 } else { 0.0 } + 180.0 * turn, mix(icon_ink(), pal().accent, turn));
++    }
++    SelectObject(dc, f_txt);
++    let bar = bar_idx();
++    TAPPS.with_borrow(|t| {
++        for (k, &ix) in bar.iter().enumerate() {
++            let (id, ti) = (k + 1, &t[ix]);
++            let x = l.apps.0 + tray::tray_slot(k, has_chevron) as i32 * sc(24);
 +            tray_glow(TAPP + id as i32, x);
 +            if !ti.icon.is_null() && (!tray_flashing(ix) || flash_phase()) {
-                 let r = tray::main_icon_bounds(cr, x);
-                 let size = r.right - r.left;
--                icon_contrast::draw_tray(dc, r.left, r.top, ti.icon, size);
--                tray_attention(dc, ix, r.left, r.top, size);
++                let r = tray::main_icon_bounds(cr, x);
++                let size = r.right - r.left;
 +                icon_contrast::draw(dc, r.left, r.top, ti.icon, size);
-             }
-         }
-     });
- 
--    draw_widgets(dc, &l, top, bot);
++            }
++        }
++    });
++
 +    widgets::paint(dc, l.wid.0, top, bot);
-     argus::place_tray(l.sys.0, l.sys.1, top, bot); // the tray stand-in Argus measures its strip's place from
--    tray::note_notify_span(argus::tray_start(l.apps.0, l.sys.0), l.clock.1, cr.right, false);
++    argus::place_tray(l.sys.0, l.sys.1, top, bot); // the tray stand-in Argus measures its strip's place from
 +    if ime_width() > 0 {
 +        let cx = l.sys.0 - ime_width() / 2;
 +        glow(dc, DOUBAO_IME, hot == DOUBAO_IME, icon_highlight(cx, mid, sc(12)), pal().bg, pal().hover, sc(7));
 +        let size = sc(18);
 +        icon_contrast::draw(dc, cx - size / 2, mid - size / 2, IME_ICON.get(), size);
 +    }
-     // system group: language on its own, then one pill for wifi + volume + battery (like Windows 11: they open one panel)
--    paint_power(dc, &l, hot, f_glyph, |s, len| RECT { left: s, top, right: s + len, bottom: bot });
++    // system group: language on its own, then one pill for wifi + volume + battery (like Windows 11: they open one panel)
 +    paint_power(dc, l, hot, f_glyph, |s, len| RECT { left: s, top, right: s + len, bottom: bot });
-     let tb = RECT { left: l.sys.0, top, right: l.sys.1, bottom: bot };
--    if lang_slot() > 0 {
--        glow(dc, LANG, hot == LANG, cell(tb.left, sc(lang_slot())), pal().bg, pal().hover, sc(8));
++    if !dock() { return tray_grid::paint_system_h(dc, l, hot, top, bot, f_txt, f_bold); }
++    let tb = RECT { left: l.sys.0, top, right: l.sys.1, bottom: bot };
 +    let lang_width = sc(lang_slot());
 +    if lang_width > 0 {
 +        let lang_bg = if dock() {
@@ -3732,16 +3743,9 @@ index 8aa0cec58d4ac36431c5f597113434c7a474519c..ef7f613d963d0189777ea66b6a3dd25f
 +        } else {
 +            fill(dc, grp, mix(mix(pal().bg, tray::hover::color(), tg), pal().accent, 0.5 * pg), radius);
 +        }
-     }
--    let (x, devs) = (tb.left + sc(lang_slot()), crate::devbat::list());
--    let has_grp = net_slot() > 0 || vol_slot() > 0 || BAT.get().0 >= 0 || !devs.is_empty();
--    let grp = RECT { left: tb.left + sc(lang_slot() + 2), top, right: tb.right, bottom: bot };
--    let (tg, pg) = (hv(SYS_GRP, matches!(hot, WIFI_I | VOL_I | BAT_I | DEV_I) || matches!(fly::open_kind(), Some(fly::Kind::Quick | fly::Kind::Volume | fly::Kind::Wifi))), press_t(WIFI_I).max(press_t(VOL_I)).max(press_t(BAT_I)));
--    if has_grp && (tg > 0.01 || pg > 0.0) { fill(dc, grp, mix(mix(pal().bg, tray::hover::color(), tg), pal().accent, 0.5 * pg), sc(8)); }
++    }
 +    let x = tb.left + sc(lang_slot());
-     SelectObject(dc, f_bold);
--    if lang_slot() > 0 { paint_language(dc, cell(tb.left, sc(lang_slot())), pal().text); }
--    if net_slot() > 0 { net_icon(dc, x + sc(SYS_WIFI) / 2, mid, icon_sc(17), f_glyph); }
++    SelectObject(dc, f_bold);
 +    if lang_slot() > 0 {
 +        if ime_width() > 0 {
 +            LANG_LABEL.with_borrow(|label| text(dc, label, cell(tb.left, sc(lang_slot())), pal().text, DT_CENTER));
@@ -3750,95 +3754,32 @@ index 8aa0cec58d4ac36431c5f597113434c7a474519c..ef7f613d963d0189777ea66b6a3dd25f
 +        }
 +    }
 +    if !dock() && net_slot() > 0 { net_icon(dc, x + sc(net_slot()) / 2, mid, icon_sc(17), f_glyph); }
-     SelectObject(dc, f_glyph);
++    SelectObject(dc, f_glyph);
 +    let (vol, muted) = VOL.get();
 +    let vg = if muted || vol == 0 { "\u{E74F}" } else if vol < 34 { "\u{E993}" } else if vol < 67 { "\u{E994}" } else { "\u{E995}" };
-     let xv = x + sc(net_slot());
--    if vol_slot() > 0 && !crate::status::themes::speaker(dc, xv + sc(SYS_VOL)/2, mid, icon_sc(19).min(sc(SYS_VOL)), pal().text) {
--        let (vol, muted) = VOL.get();
--        let vg = if muted || vol == 0 { "\u{E74F}" } else if vol < 34 { "\u{E993}" } else if vol < 67 { "\u{E994}" } else { "\u{E995}" };
--        text(dc, vg, cell(xv, sc(SYS_VOL)), if muted { BAD } else { pal().text }, DT_CENTER);
--    }
++    let xv = x + sc(net_slot());
 +    text(dc, vg, cell(xv, sc(vol_slot())), if muted { BAD } else { pal().text }, DT_CENTER);
-     let (pct, ac) = BAT.get();
-     if pct >= 0 {
-         let x = xv + sc(vol_slot());
-         let col = battery_color(pct, ac, SAVER.load(Relaxed), pal().text);
-         let (bw, bh) = (icon_sc(SYS_BAT_W), icon_sc(11));
-         let by = mid - bh / 2;
--        if !crate::status::themes::battery(dc, x + (bw + sc(3))/2, mid, bw + sc(1), col) {
--            fill(dc, RECT { left: x, top: by, right: x + bw, bottom: by + bh }, col, sc(4)); // outline
--            fill(dc, RECT { left: x + sc(1), top: by + sc(1), right: x + bw - sc(1), bottom: by + bh - sc(1) }, mix(pal().bg, pal().hover, tg), sc(3));
--            battery_level(dc, RECT { left: x, top: by, right: x + bw, bottom: by + bh }, pct, ac, col);
--            fill(dc, RECT { left: x + bw + sc(1), top: by + sc(3), right: x + bw + sc(3), bottom: by + bh - sc(3) }, col, sc(1)); // terminal nub
--        }
++    let (pct, ac) = BAT.get();
++    if pct >= 0 {
++        let x = xv + sc(vol_slot());
++        let col = battery_color(pct, ac, SAVER.load(Relaxed), pal().text);
++        let (bw, bh) = (icon_sc(SYS_BAT_W), icon_sc(11));
++        let by = mid - bh / 2;
 +        fill(dc, RECT { left: x, top: by, right: x + bw, bottom: by + bh }, col, sc(4)); // outline
 +        fill(dc, RECT { left: x + sc(1), top: by + sc(1), right: x + bw - sc(1), bottom: by + bh - sc(1) }, mix(pal().bg, pal().hover, tg), sc(3));
 +        battery_level(dc, RECT { left: x, top: by, right: x + bw, bottom: by + bh }, pct, ac, col);
 +        fill(dc, RECT { left: x + bw + sc(1), top: by + sc(3), right: x + bw + sc(3), bottom: by + bh - sc(3) }, col, sc(1)); // terminal nub
-         SelectObject(dc, f_txt);
-         text(dc, &format!("{pct}%"), cell(x + bw + sc(8), sc(SYS_BAT_PCT)), pal().text, DT_LEFT);
-     }
-     // the connected devices' batteries (mouse, headset, controller) after the PC's own
-     let mut xd = xv + sc(vol_slot()) + if pct >= 0 { sc(SYS_BAT) } else { 0 };
--    for d in devs {
-+    for d in crate::devbat::list() {
-         SelectObject(dc, f_glyph);
-         text(dc, d.glyph, cell(xd, sc(22)), pal().text, DT_CENTER);
-         SelectObject(dc, f_txt);
-         text(dc, &format!("{}%", d.pct), cell(xd + sc(24), sc(SYS_DEV - 24)), if d.pct <= 15 { BAD } else { pal().text }, DT_LEFT);
-         xd += sc(SYS_DEV);
-     }
--
--    // time (semibold) over the date (dimmed); the cell is as wide as the wider line, so both get the same air
--    if l.clock.1 > l.clock.0 {
--        let cb = cell(l.clock.0, l.clock.1 - l.clock.0);
--        glow(dc, CLOCK, hot == CLOCK || fly::is_open(fly::Kind::Cal) && !fly::month_only(), cb, pal().bg, pal().hover, sc(8));
--        let (tm, dt) = clock_texts();
--        SelectObject(dc, f_bold);
--        text(dc, &tm, RECT { left: cb.left, top: cb.top, right: cb.right, bottom: if dt.is_empty() { cb.bottom } else { mid + sc(1) } }, pal().text, DT_CENTER);
--        SelectObject(dc, f_small);
--        text(dc, &dt, RECT { left: cb.left, top: mid - sc(1), right: cb.right, bottom: cb.bottom }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
--    }
--    // Windows 7: the show-desktop strip at the bar's right end — layout() reserves sc(showdesk_w()) right of the
--    // clock, and hit() sends a click there to SHOWDESK (#87's sliver, now wide enough to aim at)
--    if win7() && !vert() {
--        let sd = RECT { left: l.showdesk_x, top, right: cr.right, bottom: bot };
--        let t = hv(SHOWDESK, hot == SHOWDESK);
--        let p = pal();
--        if t > 0.01 {
--            fill(dc, sd, mix(mix(p.bg, p.text, 0.06), p.hover, t), 0);
--        }
--        let (hw, hx) = (sc(1).max(1), sd.left - sc(1).max(1));
--        fill(dc, RECT { left: hx, top, right: hx + hw, bottom: bot }, mix(p.bg, p.line, 0.6 + 0.4 * t), 0);
--    }
--    winrust_common::dwrite::finish_text_frame();
--    }
--
--    if style().glass() {
--        liquid::present(hwnd, dc, bits, cr.right, h);
--    } else if per_pixel {
--        BG_SNAP.with(|s| present(hwnd, wdc, dc, bits, s.borrow().as_slice(), cr, alpha, per_pixel, crate::dim::amount(hwnd)));
--    } else {
--        present(hwnd, wdc, dc, bits, &[], cr, alpha, per_pixel, crate::dim::amount(hwnd));
--    }
--    SelectObject(dc, of);
--    if BUSY.get() {
--        winrust_common::frames::next(hwnd, 4); // next animation frame
--    } else {
--        KillTimer(hwnd, 4);
--    }
--    // the charging icon pulses: a repaint per step, only while charging, visible, and animations are on
--    let (pct, ac) = BAT.get();
--    if battery_moves(pct, ac) && winrust_common::motion::enabled() && IsWindowVisible(hwnd) != 0 && !FULLSCREEN.load(Relaxed) {
--        SetTimer(hwnd, 9, CHARGE_STEP_MS as u32, None);
--    } else { KillTimer(hwnd, 9); }
--    EndPaint(hwnd, &ps);
- }
- 
++        SelectObject(dc, f_txt);
++        text(dc, &format!("{pct}%"), cell(x + bw + sc(8), sc(SYS_BAT_PCT)), pal().text, DT_LEFT);
++    }
++
++}
++
  /// Compare borrowed identities in slot order, skipping Start. Even a fractional offset
+ /// needs slide_x to finish the glide before we can skip updating the slide list.
+ pub(super) fn row_settled(btns: &[Btn], pins: &[Pin], slides: &[(DragButton, f32)], target: impl Fn(i32) -> i32) -> bool {
 diff --git a/plugins/topbar/src/paint/icons.rs b/plugins/topbar/src/paint/icons.rs
-index fd68829586855198cb217068378185b2e8eaaef3..f88c9fbdbcbb8ec2eb6459be5a706057962240ec 100644
+index 759109a472653187608e367eb5666090e99caa02..83b9ecf495f5a58002a1a6397bcac79352f86ad0 100644
 --- a/plugins/topbar/src/paint/icons.rs
 +++ b/plugins/topbar/src/paint/icons.rs
 @@ -51,6 +51,79 @@ unsafe fn fill_flat(dc: HDC, r: RECT, c: u32, rad: i32) {
@@ -3921,7 +3862,7 @@ index fd68829586855198cb217068378185b2e8eaaef3..f88c9fbdbcbb8ec2eb6459be5a706057
  pub(crate) static CHARGING: AtomicBool = AtomicBool::new(false); // BatteryFlag 8; plugged in alone is not charging
  /// On while Windows' battery saver (or the "best power efficiency" power mode) is in force; read once a second with the
  /// rest of the battery state (quick::energy_saver).
-@@ -159,6 +232,15 @@ unsafe fn exe_icon_of(h: HWND) -> HICON {
+@@ -182,6 +255,15 @@ unsafe fn exe_icon_of(h: HWND) -> HICON {
          if let Some(&ic) = cache.get(&key) {
              return ic as HICON;
          }
@@ -3938,39 +3879,23 @@ index fd68829586855198cb217068378185b2e8eaaef3..f88c9fbdbcbb8ec2eb6459be5a706057
          SHGetFileInfoW(buf.as_ptr(), 0, &mut sfi, size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_LARGEICON);
          cache.insert(key, sfi.hIcon as usize);
 diff --git a/plugins/topbar/src/paint/mod.rs b/plugins/topbar/src/paint/mod.rs
-index abe1226d9588f3e83a51d9f76869bba92471d1b5..fdbfb23465da005d4dac91eed1de571dfece78d7 100644
+index 74995f2c474040daf06061e034e06e6f3643eae1..1d6bdbbc9a63de4c708fabb79bd74a71a1537a3b 100644
 --- a/plugins/topbar/src/paint/mod.rs
 +++ b/plugins/topbar/src/paint/mod.rs
-@@ -25,7 +25,7 @@ thread_local! {
- 
+@@ -36,7 +36,7 @@ thread_local! {
  pub(crate) use bar::paint;
+ pub(crate) use vertical::side_button_bg;
  pub(crate) use icons::{
 -    CHARGING, SAVER, app_mark, app_pill, battery_color, battery_level, battery_moves, bolt, clear_exe_icons, fill, icon_of, mark_colors, set_mark_color,
 +    glass_wash, icon_highlight, language_highlight, tray_highlight, CHARGING, SAVER, app_mark, app_pill, battery_color, battery_level, battery_moves, bolt, clear_exe_icons, fill, icon_of, mark_colors, set_mark_color,
      task_icon, text, tray_attention,
  };
- pub(crate) use logo::{StartLogoStyle, navigation_px, start_logo};
+ pub(crate) use logo::{StartLogoStyle, glyph_px, start_logo};
 diff --git a/plugins/topbar/src/paint/side_clock.rs b/plugins/topbar/src/paint/side_clock.rs
-index 828e200ab6f81ae14eb920aac3742a785eb882f2..406d63fda7d3e7581478df8215c1b5ceca66e6d0 100644
+index 5a7ff4380033c65b62785905f334f17cb3a13bfd..a9a64e9187152d4c4cf83d0daf188e8df882972e 100644
 --- a/plugins/topbar/src/paint/side_clock.rs
 +++ b/plugins/topbar/src/paint/side_clock.rs
-@@ -180,6 +180,15 @@ pub(crate) fn fit_line(
-             }
-         }
-     }
-+    // Only after every font size fails, drop seconds while retaining the meridiem.
-+    if let Some((hm, tail)) = text.rsplit_once(':')
-+        && hm.contains(':') && tail.as_bytes().get(..2).is_some_and(|digits| digits.iter().all(u8::is_ascii_digit))
-+    {
-+        let short = format!("{}{}", hm, tail[2..].trim_start());
-+        if let Some(px) = best_fit_px(base_px, floor_px, avail_w, |px| measure(&short, px)) {
-+            return (short, px);
-+        }
-+    }
-     (fallbacks.pop().unwrap_or_else(|| text.to_string()), floor_px)
- }
- 
-@@ -329,6 +338,9 @@ mod tests {
+@@ -361,6 +361,9 @@ mod tests {
          assert_eq!(tighten_time_meridiem("12:34:56 PM").as_deref(), Some("12:34:56PM"));
          assert_eq!(tighten_time_meridiem("12:34\u{202F}PM").as_deref(), Some("12:34PM"));
          assert_eq!(tighten_time_meridiem("23:59:59"), None);
@@ -3981,7 +3906,7 @@ index 828e200ab6f81ae14eb920aac3742a785eb882f2..406d63fda7d3e7581478df8215c1b5ce
  
      #[test]
 diff --git a/plugins/topbar/src/paint/surface.rs b/plugins/topbar/src/paint/surface.rs
-index 487de1671946e4023ef89534b00fb1ed06fed5da..30654d8282299434b04f375a05773c5fe2085643 100644
+index 19eaa7376535dab60cfbac934e43bc931ebed264..aeae13fd58abfd7a3905642151ddda9b3141d099 100644
 --- a/plugins/topbar/src/paint/surface.rs
 +++ b/plugins/topbar/src/paint/surface.rs
 @@ -58,6 +58,10 @@ pub(super) unsafe fn bg_layer(wdc: HDC, cr: RECT) -> HDC {
@@ -3995,7 +3920,7 @@ index 487de1671946e4023ef89534b00fb1ed06fed5da..30654d8282299434b04f375a05773c5f
      if style().glass() {
          // clear glass: DWM shows its blur where the bar is black, and draws the rim
          fill(dc, cr, 0, 0);
-@@ -208,6 +212,13 @@ pub(crate) unsafe fn present(hwnd: HWND, wdc: HDC, dc: HDC, bits: *mut u32, bg:
+@@ -229,6 +233,13 @@ pub(crate) unsafe fn present(hwnd: HWND, wdc: HDC, dc: HDC, bits: *mut u32, bg:
      GdiFlush();
      let px = std::slice::from_raw_parts_mut(bits, bg.len());
      px.iter_mut().zip(bg).for_each(|(p, &b)| *p = composite_pixel(b, *p, alpha));
@@ -4010,10 +3935,10 @@ index 487de1671946e4023ef89534b00fb1ed06fed5da..30654d8282299434b04f375a05773c5f
      let (size, from) = (SIZE { cx: cr.right, cy: cr.bottom }, POINT { x: 0, y: 0 });
      let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
 diff --git a/plugins/topbar/src/paint/vertical.rs b/plugins/topbar/src/paint/vertical.rs
-index 3cbf682c1de9e4d654bed897ccf292259b9811a2..a2475f67536fb55f5a18e888b95d9df75f1961b3 100644
+index 9e41387de17973e2b5c2ea802379e951c2f48500..3c1f9c710978f3e204a1aa2ba4e73792cef072b9 100644
 --- a/plugins/topbar/src/paint/vertical.rs
 +++ b/plugins/topbar/src/paint/vertical.rs
-@@ -39,6 +39,7 @@ pub(super) unsafe fn paint_vert(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
+@@ -46,6 +46,7 @@ pub(super) unsafe fn paint_vert(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
                  continue;
              }
              let ic = match b.pin {
@@ -4021,20 +3946,11 @@ index 3cbf682c1de9e4d654bed897ccf292259b9811a2..a2475f67536fb55f5a18e888b95d9df7
                  Some(p) => PINS.with_borrow(|pins| pins.get(p).map_or(null_mut(), |p| p.icon)),
                  None => b.icon,
              };
-@@ -106,7 +107,7 @@ pub(super) unsafe fn paint_vert(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
-         paint_language(dc, cell(l.sys.0, sc(lang_slot())), pal().text);
-     }
-     let y0 = l.sys.0 + sc(lang_slot());
--    if net_slot() > 0 { net_icon(dc, cx, y0 + sc(SYS_WIFI) / 2, icon_sc(17), f_glyph); }
-+    if net_slot() > 0 { net_icon(dc, cx, y0 + sc(net_slot()) / 2, icon_sc(17), f_glyph); }
-     SelectObject(dc, f_glyph);
-     let y1 = y0 + sc(net_slot());
-     if vol_slot() > 0 && !crate::status::themes::speaker(dc, cx, y1 + sc(SYS_VOL)/2, icon_sc(19).min(sc(SYS_VOL)), pal().text) {
 diff --git a/plugins/topbar/src/pins.rs b/plugins/topbar/src/pins.rs
-index f929ab6b02bb4687e92c71e7da822a65fc68887f..10793ca76fa006fc4610942b33429c155d871cbd 100644
+index 409bcdb9b7f62927a76d271fb2ac86b49553801e..5d508940d1992bf32cc99ef5127593285948480b 100644
 --- a/plugins/topbar/src/pins.rs
 +++ b/plugins/topbar/src/pins.rs
-@@ -48,7 +48,44 @@ pub(super) fn pin_of_other_exe(target: &str, args: &str, aumid: &str, exe: &str,
+@@ -81,7 +81,44 @@ pub(super) fn pin_of_a_copy(target: &str, exe: &str, name: impl Fn(&str) -> Stri
  }
  
  pub(super) fn pin_dir() -> PathBuf {
@@ -4080,38 +3996,38 @@ index f929ab6b02bb4687e92c71e7da822a65fc68887f..10793ca76fa006fc4610942b33429c15
  }
  
  pub(super) fn set_manager_unpinned(unpin: bool) -> bool {
-@@ -84,16 +121,22 @@ pub(super) unsafe fn unpin(i: usize) {
+@@ -117,16 +154,22 @@ pub(super) unsafe fn unpin(i: usize) {
          return;
      }
      let n = p.lnk.iter().position(|&c| c == 0).unwrap_or(p.lnk.len());
 -    // remembered, or the next start would bring it back from the Windows taskbar's list
      let key = pin_key(&p.lnk);
 -    if !key.0.is_empty() {
--        let _ = std::fs::create_dir_all(appdata_file("topbar-taskband"));
+-        let _ = winrust_common::user_fs::create_dir_all(appdata_file("topbar-taskband"));
 -        list_unpinned(&unpinned_file(), &key);
 -    }
 -    let lnk = PathBuf::from(String::from_utf16_lossy(&p.lnk[..n]));
 -    if lnk.parent().is_some_and(real_dir) {
--        let _ = std::fs::remove_file(lnk);
+-        let _ = winrust_common::user_fs::remove_file(lnk);
 +    let path = PathBuf::from(String::from_utf16_lossy(&p.lnk[..n]));
 +    let owned = path.parent() == Some(pin_dir().as_path());
 +    let saved = if key.0.is_empty() {
 +        owned
 +    } else {
 +        let old = std::fs::read_to_string(unpinned_file()).unwrap_or_default();
-+        std::fs::create_dir_all(appdata_file("topbar-taskband")).is_ok()
-+            && std::fs::write(unpinned_file(), record_unpin(&old, &key)).is_ok()
++        winrust_common::user_fs::create_dir_all(appdata_file("topbar-taskband")).is_ok()
++            && winrust_common::user_fs::write(unpinned_file(), record_unpin(&old, &key)).is_ok()
 +    };
 +    if !saved {
 +        PINS.with_borrow_mut(|pins| pins.insert(i, p));
 +        return;
      }
-+    if owned && path.parent().is_some_and(real_dir) { let _ = std::fs::remove_file(path); }
++    if owned && path.parent().is_some_and(real_dir) { let _ = winrust_common::user_fs::remove_file(path); }
 +    save_pin_order();
      DestroyIcon(p.icon);
  }
  
-@@ -131,8 +174,8 @@ fn forget_unpinned(key: &(String, String)) {
+@@ -175,8 +218,8 @@ fn forget_unpinned(key: &(String, String)) {
  
  /// Pins an app: a shortcut to its exe (with `args`) in the folder where Windows keeps taskbar pins.
  /// A dropped .lnk is copied as it is, so its arguments (browser profile) and icon stay. Already pinned (same target and
@@ -4122,7 +4038,7 @@ index f929ab6b02bb4687e92c71e7da822a65fc68887f..10793ca76fa006fc4610942b33429c15
      let mut is_lnk = path.to_lowercase().ends_with(".lnk");
      // targets are compared with exe_of(), which is lower-case
      let mut exe = if is_lnk { lnk_target(&wide(path)) } else { path.to_lowercase() };
-@@ -144,18 +187,20 @@ pub(super) unsafe fn pin_exe(path: &str, args: &str) {
+@@ -188,18 +231,20 @@ pub(super) unsafe fn pin_exe(path: &str, args: &str) {
      });
      if let Some(rx) = &manager {
          if set_manager_unpinned(false) { load_pins(); }
@@ -4134,19 +4050,19 @@ index f929ab6b02bb4687e92c71e7da822a65fc68887f..10793ca76fa006fc4610942b33429c15
          is_lnk = false;
      }
      let exe = exe.as_str();
-     if exe.is_empty() || PINS.with_borrow(|p| p.iter().any(|p| p.target == exe && p.args == args)) {
+     if exe.is_empty() || PINS.with_borrow(|p| p.iter().any(|p| p.target == exe && p.args.eq_ignore_ascii_case(&args))) {
 -        return;
 +        return None;
      }
-     let stem = std::path::Path::new(if is_lnk { path } else { exe }).file_stem().unwrap_or_default().to_string_lossy().to_string();
+     let stem = std::path::Path::new(if is_lnk || manager.is_none() { path } else { exe }).file_stem().unwrap_or_default().to_string_lossy().to_string();
      let name: String = stem.chars().enumerate().map(|(i, c)| if i == 0 { c.to_ascii_uppercase() } else { c }).collect();
-     let _ = std::fs::create_dir_all(pin_dir());
+     let _ = winrust_common::user_fs::create_dir_all(pin_dir());
 -    let Some(file) = free_pin_file(&name) else { return };
 +    let file = free_pin_file(&name)?;
      let lnk = wide(&file.to_string_lossy());
-     let ok = if is_lnk && std::fs::copy(path, &file).is_ok() {
+     let ok = if is_lnk && winrust_common::user_fs::copy(path, &file).is_ok() {
          Some(())
-@@ -170,10 +215,13 @@ pub(super) unsafe fn pin_exe(path: &str, args: &str) {
+@@ -214,10 +259,13 @@ pub(super) unsafe fn pin_exe(path: &str, args: &str) {
          })()
      };
      if ok.is_some() {
@@ -4162,7 +4078,7 @@ index f929ab6b02bb4687e92c71e7da822a65fc68887f..10793ca76fa006fc4610942b33429c15
  }
  
  /// The primary bar uses its own layout to resolve the client point of a WM_DROPFILES drop.
-@@ -242,7 +290,7 @@ pub(super) unsafe fn drop_files(hwnd: HWND, h: i32, files: Vec<String>) {
+@@ -286,7 +334,7 @@ pub(super) unsafe fn drop_files(hwnd: HWND, h: i32, files: Vec<String>) {
              dropopen::Plan::Nothing => {}
          }
      } else if h < 1 {
@@ -4172,10 +4088,10 @@ index f929ab6b02bb4687e92c71e7da822a65fc68887f..10793ca76fa006fc4610942b33429c15
      }
      InvalidateRect(hwnd, null(), 0);
 diff --git a/plugins/topbar/src/pins/load.rs b/plugins/topbar/src/pins/load.rs
-index 4d64f20d70576cd0736a853d812e27631770d534..5d72faf05198ef05bc1e6a4805933dee1b5aa7c4 100644
+index 90b7ff89e7a1ce72f78cd87e266a689583384510..93c7aaf05c73a6530e0fe33cb32509bada8fa80a 100644
 --- a/plugins/topbar/src/pins/load.rs
 +++ b/plugins/topbar/src/pins/load.rs
-@@ -53,7 +53,7 @@ pub(super) fn arrange_pins(files: Vec<PathBuf>, key_of: impl Fn(&PathBuf) -> (St
+@@ -54,7 +54,7 @@ pub(super) fn arrange_pins(files: Vec<PathBuf>, key_of: impl Fn(&PathBuf) -> (St
  /// The bar runs elevated and the folders under %APPDATA% are the user's to change: it deletes there only when no part
  /// of the path below %APPDATA% is a junction or a symlink.
  pub(super) fn real_dir(dir: &std::path::Path) -> bool {
@@ -4184,14 +4100,14 @@ index 4d64f20d70576cd0736a853d812e27631770d534..5d72faf05198ef05bc1e6a4805933dee
      let Ok(rest) = dir.strip_prefix(&p) else { return false };
      rest.components().all(|c| {
          p.push(c);
-@@ -120,14 +120,10 @@ unsafe fn taskband_links() -> Vec<((String, String), PathBuf)> {
+@@ -126,14 +126,10 @@ unsafe fn taskband_links() -> Vec<((String, String), PathBuf)> {
          // The unpinned list holds the resolved key (unpin() reads it from that same file), so it is checked after resolving.
          if key.0.ends_with(".lnk") {
              let real = PathBuf::from(&key.0);
 -            // Windows still lists this pin but its file is gone (deleted by hand or a cleaner): bring back our last copy
 -            if !real.is_file() {
 -                if let Some(bk) = real.file_name().map(|n| appdata_file(r"topbar-taskband\backup").join(n)).filter(|b| b.is_file() && !gone.contains(&key_line(&pin_key(&wide(&b.to_string_lossy()))))) {
--                    copy_pin(&bk, &real);
+-                    let _ = with_user_rights(|| copy_pin(&bk, &real)); // `real` can be any path
 -                }
 -            }
 +            // A stale shell entry is not permission to recreate a shortcut in the user's profile.
@@ -4202,18 +4118,20 @@ index 4d64f20d70576cd0736a853d812e27631770d534..5d72faf05198ef05bc1e6a4805933dee
                  out.push((rk, real));
              }
              continue;
-@@ -154,21 +150,26 @@ pub(crate) unsafe fn load_pins() {
+@@ -163,23 +159,26 @@ pub(crate) unsafe fn load_pins() {
      let dir = PathBuf::from(appdata).join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
      let mut files: Vec<_> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"))).collect();
      files.sort();
 -    // keep a copy of every pin shortcut, for taskband_links() to restore from (copies of pins removed in Windows are harmless: only a pin Windows still lists is restored)
 -    let bk = appdata_file(r"topbar-taskband\backup");
--    let _ = std::fs::create_dir_all(&bk);
--    for f in &files {
--        if let Some(n) = f.file_name() {
--            copy_pin(f, &bk.join(n));
+-    let _ = with_user_rights(|| {
+-        let _ = std::fs::create_dir_all(&bk);
+-        for f in &files {
+-            if let Some(n) = f.file_name() {
+-                copy_pin(f, &bk.join(n));
+-            }
 -        }
--    }
+-    });
 +    let removed = std::fs::read_to_string(unpinned_file()).unwrap_or_default();
      files.sort_by_cached_key(|f| std::cmp::Reverse(lnk_uses(f))); // most used first (stable: ties stay alphabetical)
      // the Windows taskbar's own order (#90) and the pins that have no file in the folder (#93)
@@ -4239,7 +4157,7 @@ index 4d64f20d70576cd0736a853d812e27631770d534..5d72faf05198ef05bc1e6a4805933dee
      // topbar-taskband\pins.log: one line per pin, problems marked, so a blank icon or a dead pin shows up without looking at the bar
      let log: String = PINS.with_borrow(|p| p.iter().map(|x| format!("{}{} | {} {}\n", if x.icon.is_null() { "NO-ICON " } else { "" }, if !x.target.is_empty() && !std::path::Path::new(&x.target).exists() { "MISSING-TARGET" } else { "ok" }, x.target, x.args)).collect());
 diff --git a/plugins/topbar/src/pins/relaunch.rs b/plugins/topbar/src/pins/relaunch.rs
-index 8912a218f729c8bfe4243b967a2744f9434129d8..1dc4dc874e6bff304bf21b0352d78c8b663d9618 100644
+index 530f688b8899f83eb4bd24f30cd23ca0a5073ebc..81f4b2039fac14c372207f359511a7373f2ab98a 100644
 --- a/plugins/topbar/src/pins/relaunch.rs
 +++ b/plugins/topbar/src/pins/relaunch.rs
 @@ -66,20 +66,22 @@ unsafe fn write_link(r: &Relaunch, file: &std::path::Path) -> windows::core::Res
@@ -4253,7 +4171,7 @@ index 8912a218f729c8bfe4243b967a2744f9434129d8..1dc4dc874e6bff304bf21b0352d78c8b
 -        return;
 +        return None;
      }
-     let _ = std::fs::create_dir_all(pin_dir());
+     let _ = winrust_common::user_fs::create_dir_all(pin_dir());
 -    let Some(file) = free_pin_file(&pin_name(&r.name)) else { return };
 +    let file = free_pin_file(&pin_name(&r.name))?;
      if write_link(r, &file).is_err() {
@@ -4271,7 +4189,7 @@ index 8912a218f729c8bfe4243b967a2744f9434129d8..1dc4dc874e6bff304bf21b0352d78c8b
  
  #[cfg(test)]
 diff --git a/plugins/topbar/src/pins/store.rs b/plugins/topbar/src/pins/store.rs
-index 2097ac0c1bf213308c1889b6e5af31fe498230e3..ec0842c298a1fdfa4bbeeee306a28e0c155e8543 100644
+index 009ee7e8ec6716d4fc606c1634208bba418542b7..19b86cf61c48b28e4aa21eb379f08a41302e193d 100644
 --- a/plugins/topbar/src/pins/store.rs
 +++ b/plugins/topbar/src/pins/store.rs
 @@ -33,25 +33,27 @@ unsafe fn write_link(id: &str, item: &IShellItem, file: &std::path::Path) -> win
@@ -4292,7 +4210,7 @@ index 2097ac0c1bf213308c1889b6e5af31fe498230e3..ec0842c298a1fdfa4bbeeee306a28e0c
          CoTaskMemFree(Some(p.0 as *const _));
          file_name_of(&s)
      }).unwrap_or_default();
-     let _ = std::fs::create_dir_all(pin_dir());
+     let _ = winrust_common::user_fs::create_dir_all(pin_dir());
 -    let Some(file) = free_pin_file(if name.is_empty() { "App" } else { &name }) else { return };
 +    let file = free_pin_file(if name.is_empty() { "App" } else { &name })?;
      if write_link(id, &item, &file).is_err() {
@@ -4309,21 +4227,21 @@ index 2097ac0c1bf213308c1889b6e5af31fe498230e3..ec0842c298a1fdfa4bbeeee306a28e0c
  
  #[cfg(test)]
 diff --git a/plugins/topbar/src/placement/mod.rs b/plugins/topbar/src/placement/mod.rs
-index d3e0e544960e131ae4d2ac2d79e0506d146c4246..19536bdefbee8a49835515dde4970b422a636ef1 100644
+index 839239b607f95bcabf53d28c20770320bea90a0f..1a0ea72b7d787a15268b64c2d52e0419ce7b6134 100644
 --- a/plugins/topbar/src/placement/mod.rs
 +++ b/plugins/topbar/src/placement/mod.rs
-@@ -13,6 +13,8 @@ thread_local! {
- 
+@@ -15,6 +15,8 @@ thread_local! {
  /// Reserves a strip on the bar's screen edge so maximized windows stay clear of it.
  pub(super) unsafe fn place(hwnd: HWND) {
+     if hwnd.is_null() { return; } // startup's status refresh asks with BAR not stored yet: a null bar is no AppBar and must not shift the work area
 +    menubar::prepare();
 +    dock_glass::measure();
      apply_opacity(hwnd);
-     let [mx, my, mr, mb] = barmon::rect();
-     let (cx, cy) = (mr - mx, mb - my);
-@@ -64,15 +66,16 @@ pub(super) unsafe fn place(hwnd: HWND) {
-     BAR_WORK.set((work.left, work.top, work.right, work.bottom));
-     set_work_area(work);
+     if !explorer_appbar::enabled() && explorer_appbar::has_any() {
+         explorer_appbar::remove_all();
+@@ -57,15 +59,16 @@ pub(super) unsafe fn place(hwnd: HWND) {
+         set_work_area(work);
+     }
      let (x, w) = bar_x_w();
 -    // the dock has rounded corners, the other styles are a plain strip. DWM smooths them; a window region is a 1-bit mask
 -    // and left a staircase (#349), so the pill is only for Windows 10, which has no DWM rounding.
@@ -4336,7 +4254,7 @@ index d3e0e544960e131ae4d2ac2d79e0506d146c4246..19536bdefbee8a49835515dde4970b42
 +    DwmSetWindowAttribute(hwnd, 33, &corner as *const i32 as _, 4);
      mac_glass(hwnd);
      liquid::aside(hwnd, mac_dock());
--    SetWindowRgn(hwnd, if dock() && !style().square() && !dwm { CreateRoundRectRgn(0, 0, w + 1, bar_h() + 1, bar_h(), bar_h()) } else { null_mut() }, 1);
+-    SetWindowRgn(hwnd, if bar_needs_rgn(dock(), mac(), style().square(), dwm) { CreateRoundRectRgn(0, 0, w + 1, bar_h() + 1, bar_h(), bar_h()) } else { null_mut() }, 1);
 +    if dock() && !mac_dock() {
 +        let border = 0xfffffffeu32;
 +        DwmSetWindowAttribute(hwnd, 34, &border as *const u32 as _, 4);
@@ -4346,42 +4264,30 @@ index d3e0e544960e131ae4d2ac2d79e0506d146c4246..19536bdefbee8a49835515dde4970b42
          SetWindowPos(hwnd, HWND_TOPMOST, bar_x(), my, bar_h(), cy, SWP_NOACTIVATE | SWP_NOZORDER);
      } else {
 diff --git a/plugins/topbar/src/popups.rs b/plugins/topbar/src/popups.rs
-index d284da5701b441d2171ec16b1571ccd5136249aa..adae5dc6dae021b24234d8bb4cc5d01fa18908a1 100644
+index 79e2067b3704c8387cae1100f594c8e8d332772f..673794d26fcebe598f635f584cf427b688327dac 100644
 --- a/plugins/topbar/src/popups.rs
 +++ b/plugins/topbar/src/popups.rs
-@@ -33,7 +33,7 @@ use notice::thumb_drop;
- use notice_draw::notice_geo;
+@@ -34,7 +34,7 @@ use notice_draw::notice_geo;
  use overflow::FlyPress;
- pub(crate) use bright_osd::{brightness_osd_read, poll_brightness_osd};
+ pub(crate) use bright_osd::{brightness_osd_read, note_brightness_level, poll_brightness_osd};
+ pub(crate) use desk_osd::{show_desktop_osd, start_desktop_watch, stop_desktop_watch};
 -pub(crate) use fly_wnd::{fly_proc, tray_flyout_on_bar, tray_flyout_on_primary, tray_foreground_changed};
 +pub(crate) use fly_wnd::{hide_tray_flyout, fly_proc, tray_flyout_on_bar, tray_flyout_on_primary, tray_foreground_changed};
  pub(crate) use notice::{pointer_on_tip, repaint_tip};
- pub(crate) use overflow::{choose_shown, fly_over, fly_px, fly_refresh, fly_toggle};
- #[cfg(test)]
-@@ -53,12 +53,16 @@ pub(super) unsafe fn tip_text(h: i32) -> String {
-         TASKVIEW => t!("Представление задач", "Task View", ar: "عرض المهام", ja: "タスク ビュー", pt: "Visão de Tarefas", es: "Vista de tareas", de: "Aufgabenansicht", fr: "Affichage des tâches", tr: "Görev Görünümü", tw: "工作檢視", ko: "작업 보기", zh: "任务视图", uk: "Подання завдань").into(),
-         BELL => t!("Уведомления", "Notifications", ar: "الإشعارات", ja: "通知", pt: "Notificações", zh: "通知", es: "Notificaciones", tw: "通知", uk: "Сповіщення", fr: "Notifications", de: "Benachrichtigungen", tr: "Bildirimler").into(),
+ pub(crate) use overflow::{fly_over, fly_px, fly_refresh, fly_toggle};
+ #[cfg(test)] pub(crate) use overflow::{dedup_tray_entries, fly_dimensions};
+@@ -54,6 +54,10 @@ pub(super) unsafe fn tip_text(h: i32) -> String {
          POW_R | POW_S | POW_H => crate::power_name(h).into(),
--        KEYB => t!("Сенсорная клавиатура", "Touch keyboard", ar: "لوحة مفاتيح اللمس", ja: "タッチ キーボード", pt: "Teclado virtual", zh: "触摸键盘", es: "Teclado táctil", de: "Touchtastatur", fr: "Clavier tactile", tr: "Dokunmatik klavye", tw: "觸控式鍵盤", ko: "터치 키보드", uk: "Сенсорна клавіатура").into(),
--        0 => t!("Пуск", "Start", ar: "ابدأ", ja: "スタート", pt: "Iniciar", de: "Start", fr: "Démarrer", tr: "Başlat", ko: "시작", tw: "開始", zh: "开始", es: "Iniciar", uk: "Пуск").into(),
--        TAPP => t!("Скрытые значки", "Hidden icons", ar: "الأيقونات المخفية", ja: "隠れているアイコン", pt: "Ícones ocultos", de: "Ausgeblendete Symbole", fr: "Icônes cachées", tr: "Gizli simgeler", ko: "숨겨진 아이콘", tw: "隱藏的圖示", zh: "隐藏的图标", es: "Iconos ocultos", uk: "Приховані значки").into(),
--        GEAR if crate::winrust_settings().is_some() => t!("Настройки WinRust", "WinRust Settings", ar: "إعدادات WinRust", ja: "WinRust の設定", pt: "Configurações do WinRust", zh: "WinRust 设置", es: "Configuración de WinRust", de: "WinRust-Einstellungen", fr: "Paramètres de WinRust", tr: "WinRust ayarları", tw: "WinRust 設定", ko: "WinRust 설정", uk: "Налаштування WinRust").into(),
--        GEAR => t!("Настройки панели", "Bar settings", ar: "إعدادات الشريط", ja: "バーの設定", pt: "Configurações da barra", zh: "任务栏设置", es: "Configuración de la barra", de: "Leisteneinstellungen", fr: "Paramètres de la barre", tr: "Çubuk ayarları", tw: "工作列設定", ko: "작업 표시줄 설정", uk: "Налаштування панелі").into(),
--        SHOWDESK => t!("Показать рабочий стол", "Show desktop", ar: "إظهار سطح المكتب", ja: "デスクトップを表示", pt: "Mostrar a área de trabalho", zh: "显示桌面", es: "Mostrar escritorio", de: "Desktop anzeigen", fr: "Afficher le bureau", tr: "Masaüstünü göster", tw: "顯示桌面", uk: "Показати робочий стіл").into(),
-+        KEYB => t!("Сенсорная клавиатура", "Touch keyboard", ja: "タッチ キーボード", pt: "Teclado virtual", zh: "触摸键盘", es: "Teclado táctil", de: "Touchtastatur", fr: "Clavier tactile", tr: "Dokunmatik klavye", tw: "觸控式鍵盤", ko: "터치 키보드", uk: "Сенсорна клавіатура").into(),
-+        0 => t!("Start", "Start", tw: "開始", zh: "开始", es: "Iniciar", uk: "Пуск").into(),
+         KEYB => t!("Сенсорная клавиатура", "Touch keyboard", ar: "لوحة مفاتيح اللمس", ja: "タッチ キーボード", pt: "Teclado virtual", zh: "触摸键盘", es: "Teclado táctil", de: "Touchtastatur", fr: "Clavier tactile", tr: "Dokunmatik klavye", tw: "觸控式鍵盤", ko: "터치 키보드", uk: "Сенсорна клавіатура", pl: "Klawiatura dotykowa").into(),
+         0 => t!("Пуск", "Start", ar: "ابدأ", ja: "スタート", pt: "Iniciar", de: "Start", fr: "Démarrer", tr: "Başlat", ko: "시작", tw: "開始", zh: "开始", es: "Iniciar", uk: "Пуск", pl: "Start").into(),
 +        DOUBAO_IME => "豆包输入法设置".into(),
 +        DRAWER => "桌面抽屉".into(),
 +        favorites::FIRST..=favorites::LAST => favorites::tip(h),
 +        POCKET => "系统托盘".into(),
-+        TAPP => t!("Hidden icons", "Hidden icons", tw: "隱藏的圖示", zh: "隐藏的图标", es: "Iconos ocultos", uk: "Приховані значки").into(),
-+        GEAR if crate::winrust_settings().is_some() => t!("Настройки WinRust", "WinRust Settings", ja: "WinRust の設定", pt: "Configurações do WinRust", zh: "WinRust 设置", es: "Configuración de WinRust", de: "WinRust-Einstellungen", fr: "Paramètres de WinRust", tr: "WinRust ayarları", tw: "WinRust 設定", ko: "WinRust 설정", uk: "Налаштування WinRust").into(),
-+        GEAR => t!("Настройки панели", "Bar settings", ja: "バーの設定", pt: "Configurações da barra", zh: "任务栏设置", es: "Configuración de la barra", de: "Leisteneinstellungen", fr: "Paramètres de la barre", tr: "Çubuk ayarları", tw: "工作列設定", ko: "작업 표시줄 설정", uk: "Налаштування панелі").into(),
-+        SHOWDESK => t!("Показать рабочий стол", "Show desktop", ja: "デスクトップを表示", pt: "Mostrar a área de trabalho", zh: "显示桌面", es: "Mostrar escritorio", de: "Desktop anzeigen", fr: "Afficher le bureau", tr: "Masaüstünü göster", tw: "顯示桌面", uk: "Показати робочий стіл").into(),
-         CLOCK => {
-             let mut t: SYSTEMTIME = zeroed();
-             GetLocalTime(&mut t);
-@@ -247,6 +251,11 @@ unsafe fn place_tip(tw: HWND, w: i32, h: i32, cx: i32, rad: i32) {
+         TAPP => t!("Скрытые значки", "Hidden icons", ar: "الأيقونات المخفية", ja: "隠れているアイコン", pt: "Ícones ocultos", de: "Ausgeblendete Symbole", fr: "Icônes cachées", tr: "Gizli simgeler", ko: "숨겨진 아이콘", tw: "隱藏的圖示", zh: "隐藏的图标", es: "Iconos ocultos", uk: "Приховані значки", pl: "Ukryte ikony").into(),
+         GEAR if crate::winrust_settings().is_some() => t!("Настройки WinRust", "WinRust Settings", ar: "إعدادات WinRust", ja: "WinRust の設定", pt: "Configurações do WinRust", zh: "WinRust 设置", es: "Configuración de WinRust", de: "WinRust-Einstellungen", fr: "Paramètres de WinRust", tr: "WinRust ayarları", tw: "WinRust 設定", ko: "WinRust 설정", uk: "Налаштування WinRust", pl: "Ustawienia WinRust").into(),
+         GEAR => t!("Настройки панели", "Bar settings", ar: "إعدادات الشريط", ja: "バーの設定", pt: "Configurações da barra", zh: "任务栏设置", es: "Configuración de la barra", de: "Leisteneinstellungen", fr: "Paramètres de la barre", tr: "Çubuk ayarları", tw: "工作列設定", ko: "작업 표시줄 설정", uk: "Налаштування панелі", pl: "Ustawienia paska").into(),
+@@ -246,6 +250,11 @@ unsafe fn place_tip(tw: HWND, w: i32, h: i32, cx: i32, rad: i32) {
          SetWindowPos(tw, HWND_TOPMOST, side_x(w), y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
          return;
      }
@@ -4394,7 +4300,7 @@ index d284da5701b441d2171ec16b1571ccd5136249aa..adae5dc6dae021b24234d8bb4cc5d01f
      // in mid-air. It keeps to what is on screen then: the notch, or the screen's edge.
      let bar = BAR.load(Relaxed) as HWND;
 diff --git a/plugins/topbar/src/popups/fly_wnd.rs b/plugins/topbar/src/popups/fly_wnd.rs
-index 10853b3a9580242e97e7798f83716f0d7577c379..e1536498e1083842859d955dcb8aa8d81d73ed60 100644
+index b54ca484a160e29849c54c616a9e42df471ce02a..9877800f1a1980c92c6ef062ff29f5d7b5c54ec4 100644
 --- a/plugins/topbar/src/popups/fly_wnd.rs
 +++ b/plugins/topbar/src/popups/fly_wnd.rs
 @@ -14,7 +14,7 @@ pub(crate) unsafe fn tray_flyout_on_bar(bar: HWND) -> bool {
@@ -4407,7 +4313,7 @@ index 10853b3a9580242e97e7798f83716f0d7577c379..e1536498e1083842859d955dcb8aa8d8
      cancel_fly_press(window);
      tray::hover::leave(window);
 diff --git a/plugins/topbar/src/popups/overflow.rs b/plugins/topbar/src/popups/overflow.rs
-index ad9634f831a7d793c7c703675fa77f66caced480..e5fccc55e7f1d64221c1d925f3b1bc2909505a8f 100644
+index bb95d647f82133445307b93769ff039345e7be3c..a31c1e77f21b5e8082d55090687b0974d7258463 100644
 --- a/plugins/topbar/src/popups/overflow.rs
 +++ b/plugins/topbar/src/popups/overflow.rs
 @@ -102,6 +102,9 @@ fn measure_fly(count: usize) -> (usize, i32, i32) {
@@ -4447,7 +4353,7 @@ index ad9634f831a7d793c7c703675fa77f66caced480..e5fccc55e7f1d64221c1d925f3b1bc29
      let items = all.iter().map(|(key, tip)| fly::MItem::new(if tip.is_empty() { key.clone() } else { tip.clone() }).on(shown.contains(key))).collect();
      let head = (
 @@ -207,7 +209,7 @@ pub(crate) unsafe fn choose_shown() {
-         t!("Нажмите, чтобы показать или убрать", "Click to show or hide", ja: "クリックで表示 / 非表示", pt: "Clique para mostrar ou ocultar", zh: "点击显示或隐藏", es: "Haz clic para mostrar u ocultar", de: "Klicken zum Ein- oder Ausblenden", fr: "Cliquez pour afficher ou masquer", tr: "Göstermek veya gizlemek için tıklayın", tw: "按一下以顯示或隱藏", uk: "Натисніть, щоб показати або сховати", ar: "انقر للإظهار أو الإخفاء").to_string(),
+         t!("Нажмите, чтобы показать или убрать", "Click to show or hide", ja: "クリックで表示 / 非表示", pt: "Clique para mostrar ou ocultar", zh: "点击显示或隐藏", es: "Haz clic para mostrar u ocultar", de: "Klicken zum Ein- oder Ausblenden", fr: "Cliquez pour afficher ou masquer", tr: "Göstermek veya gizlemek için tıklayın", tw: "按一下以顯示或隱藏", uk: "Натисніть, щоб показати або сховати", ar: "انقر للإظهار أو الإخفاء", pl: "Kliknij, aby pokazać lub ukryć").to_string(),
      );
      let bar = BAR.load(Relaxed) as HWND;
 -    fly::menu(tip_cx(&bar_layout(bar), TAPP), Some(head), items, move |i| {
@@ -4456,10 +4362,10 @@ index ad9634f831a7d793c7c703675fa77f66caced480..e5fccc55e7f1d64221c1d925f3b1bc29
              toggle_shown(key);
              unsafe { fly_refresh() };
 diff --git a/plugins/topbar/src/run/desktops.rs b/plugins/topbar/src/run/desktops.rs
-index 9595efeba0bc20f27ca62bcbce443e1f2217e8da..0c48b29d9d1ef4efb279d4bf4f179d1f0e7325aa 100644
+index eb7dd4413942bc17356399457231ecc824f1e1e0..1f03fee1936505dc110e9d09695b5d013d6d4232 100644
 --- a/plugins/topbar/src/run/desktops.rs
 +++ b/plugins/topbar/src/run/desktops.rs
-@@ -26,6 +26,9 @@ pub(super) fn switch_desktop(target: usize, with_win: bool) {
+@@ -30,6 +30,9 @@ pub(super) fn switch_desktop(target: usize, with_win: bool) {
      let Some((cur, count)) = desktops() else { return };
      if target == cur || target >= count { return }
      PREV_DESKTOP.store(cur, Relaxed);
@@ -4470,10 +4376,10 @@ index 9595efeba0bc20f27ca62bcbce443e1f2217e8da..0c48b29d9d1ef4efb279d4bf4f179d1f
      let tap = |vk: u16, up: bool| key_input(vk, if up { KEYEVENTF_KEYUP } else { 0 }, 0);
      for _ in 0..cur.abs_diff(target) {
 diff --git a/plugins/topbar/src/second/draw.rs b/plugins/topbar/src/second/draw.rs
-index 3aedc8847e6ef7fce3100110db8859bd47afaf8e..1e27b63f95abb4cd2b3b28bc3778a4118abdfbed 100644
+index 060adbe2bd3f27aca3a8c64e68bb0064206a93c3..a946d3c4574a71875637791337ed97a2594af240 100644
 --- a/plugins/topbar/src/second/draw.rs
 +++ b/plugins/topbar/src/second/draw.rs
-@@ -99,6 +99,7 @@ unsafe fn paint_horiz(hwnd: HWND, dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
+@@ -107,6 +107,7 @@ unsafe fn paint_horiz(hwnd: HWND, dc: HDC, cr: RECT, fonts: [HFONT; 4], alpha: u
                  continue;
              }
              let ic = match b.pin {
@@ -4482,7 +4388,7 @@ index 3aedc8847e6ef7fce3100110db8859bd47afaf8e..1e27b63f95abb4cd2b3b28bc3778a411
                  None => b.icon,
              };
 diff --git a/plugins/topbar/src/snap/mod.rs b/plugins/topbar/src/snap/mod.rs
-index dbee5eb5ddbe904ef5d910ba318231633dfb95fc..731bdf4cea1da456f2d1a0f69b3ec3380bb500e4 100644
+index 24098fa559eac73ddcca844d741a9ab73c78e1cf..3d696ebdb5f45337f54eced34c66f62e72ad311b 100644
 --- a/plugins/topbar/src/snap/mod.rs
 +++ b/plugins/topbar/src/snap/mod.rs
 @@ -16,6 +16,7 @@ pub(super) unsafe extern "system" fn snap_proc(_: windows_sys::Win32::UI::Access
@@ -4494,10 +4400,10 @@ index dbee5eb5ddbe904ef5d910ba318231633dfb95fc..731bdf4cea1da456f2d1a0f69b3ec338
      let _aware = tiler::Aware::new(); // real pixels on every monitor, for the whole of the drag's handling
      if ev == 0x000A {
 diff --git a/plugins/topbar/src/startup.rs b/plugins/topbar/src/startup.rs
-index ad73dd0aacbbdc1b26e90e38d1a36981fcc7fbd6..4042d9c7451e12b3a06ea063e760c392005c68f2 100644
+index 005792dcc29a9f61c4e4bac9a81f4e49c27dd882..eaba526e66f1265f6cd4b6617cce637bda481a4f 100644
 --- a/plugins/topbar/src/startup.rs
 +++ b/plugins/topbar/src/startup.rs
-@@ -235,7 +235,13 @@ pub(super) fn run() {
+@@ -239,7 +239,13 @@ pub(super) fn run() {
          lang::init(hwnd); refresh_lang();
          listen_unlock(hwnd);
          place(hwnd);
@@ -4512,29 +4418,32 @@ index ad73dd0aacbbdc1b26e90e38d1a36981fcc7fbd6..4042d9c7451e12b3a06ea063e760c392
          update_remote_fg(GetForegroundWindow());
          quick::refresh();
          system_theme::sync(); announce(); // sync SystemUsesLightTheme before apps re-add their tray icons
-@@ -245,6 +251,7 @@ pub(super) fn run() {
+@@ -251,7 +257,8 @@ pub(super) fn run() {
          touchpad::start(hwnd); // the three-finger swipes Explorer cannot do (or does with its own switcher) without its taskbar
          i18n::shortcuts::allow_broadcast(hwnd as _); // the bar may run elevated, rust-shortcuts does not
          shared::let_users_write();
+-        hist::init(hwnd); popups::start_desktop_watch();
 +        repaint_if_changed(hwnd, false);
-         hist::init(hwnd);
++        hist::init(hwnd);
          island::update(); dim::sync(hwnd); // Dynamic Island (when on) and idle dimming
          bar_anim(hwnd); // the bar slides in (it starts hidden above the screen)
+         mac::welcome(); // a first install of Oxid: its welcome page, once
 diff --git a/plugins/topbar/src/thumbs/preview_click.rs b/plugins/topbar/src/thumbs/preview_click.rs
-index d87ecc79fcbf440993aa3557a078faaa581a7b78..f3424372a5076f298fdaa5e080e561fcb4a04826 100644
+index 7f469491e772cdfe7b8ab8f1d397c519e33091fe..6b316e2a70fe5be5c2ffca312e0c2507c830bf50 100644
 --- a/plugins/topbar/src/thumbs/preview_click.rs
 +++ b/plugins/topbar/src/thumbs/preview_click.rs
-@@ -112,7 +112,7 @@ pub(super) unsafe fn release(hwnd: HWND, msg: u32, x: i32, y: i32) {
-                 }
+@@ -116,8 +116,7 @@ pub(super) unsafe fn release(hwnd: HWND, msg: u32, x: i32, y: i32) {
              } else {
+                 let bar = PV_BAR.get();
                  hide_preview();
--                bring(w);
+-                crate::here::pressed(if bar.is_null() { BAR.load(Relaxed) as HWND } else { bar });
+-                crate::here::bring_here(w);
 +                crate::dock_wake::select(w, crate::dock_wake::clicked_display());
              }
          }
      }
 diff --git a/plugins/topbar/src/tray/mod.rs b/plugins/topbar/src/tray/mod.rs
-index 38b8fcd3a8a98dc9d6862c7ce53b91d9d71175de..15405a5704deac2b31b057e55ca1972988a6c167 100644
+index 4cc30bab37614191662c8af301fb5fbb882105e1..54a754a2f0270df04cf5582af6eaa6cf92589811 100644
 --- a/plugins/topbar/src/tray/mod.rs
 +++ b/plugins/topbar/src/tray/mod.rs
 @@ -1,5 +1,8 @@
@@ -4544,23 +4453,24 @@ index 38b8fcd3a8a98dc9d6862c7ce53b91d9d71175de..15405a5704deac2b31b057e55ca19729
 +    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 +};
  
- pub(super) mod hover;
- mod msg;
-@@ -9,9 +12,12 @@ mod order;
+ pub(crate) mod appbar;
+ mod delivery;
+@@ -16,9 +19,12 @@ mod appbar_tests;
  mod tray_tests;
  
  pub(crate) use msg::window_pid;
+-pub(crate) use proc::{tray_px, main_icon_bounds, slot_bounds, overflow_icon_bounds};
 +pub(crate) use order::tray_click;
 +#[cfg(test)]
 +pub(crate) use order::palette_order;
- pub(crate) use proc::{tray_px, main_icon_bounds, overflow_icon_bounds};
++pub(crate) use proc::{tray_px, slot_bounds, main_icon_bounds, overflow_icon_bounds};
  pub(crate) use proc::tray_proc;
 -pub(crate) use order::{tray_click, bar_idx, drag_shown, windows_promoted, chevron_shown, tray_count, tray_slot, drag_overflow, over_idx, reset_shown, toggle_shown};
 +pub(crate) use order::{bar_idx, drag_shown, windows_promoted, chevron_shown, tray_count, tray_slot, drag_overflow, over_idx, reset_shown, toggle_shown};
  #[cfg(test)]
  pub(crate) use order::TEST_SHOW_ALL;
  
-@@ -165,7 +171,7 @@ fn notify_rect(span: (i32, i32), client: RECT, vertical: bool) -> RECT {
+@@ -182,7 +188,7 @@ fn notify_rect(span: (i32, i32), client: RECT, vertical: bool) -> RECT {
  /// child) found a hidden 0×0 window in the screen's corner and opened the menu at the top left (Logitech G Hub, #804). The
  /// host stays hidden but takes the bar's rectangle, and a TrayNotifyWnd child the tray's. Once a second, with the re-raise.
  pub(crate) unsafe fn sync_host() {
@@ -4569,7 +4479,7 @@ index 38b8fcd3a8a98dc9d6862c7ce53b91d9d71175de..15405a5704deac2b31b057e55ca19729
      if host.is_null() {
          return; // gone while a new explorer starts (explorer_gone)
      }
-@@ -193,23 +199,274 @@ pub(crate) unsafe fn sync_host() {
+@@ -210,23 +216,274 @@ pub(crate) unsafe fn sync_host() {
              return;
          }
      }
@@ -4858,9 +4768,9 @@ index 38b8fcd3a8a98dc9d6862c7ce53b91d9d71175de..15405a5704deac2b31b057e55ca19729
 +    });
  }
  
- /// First top-level window of the class that is not our own tray host (explorer's real taskbar).
+ /// First top-level window of the class that is not our own tray host (for `Shell_TrayWnd`, validated against `explorer.exe`).
 diff --git a/plugins/topbar/src/tray/msg.rs b/plugins/topbar/src/tray/msg.rs
-index 868b172ecbdefb4272d990761da6a46a22bdadc9..28dafa144872786d696e84b3e510e25433156d7a 100644
+index d535e1fd3d836f50fb5cb0e8cff502ec6e0fc4fd..b4711316185d2017e385c42953be5d79040e71a8 100644
 --- a/plugins/topbar/src/tray/msg.rs
 +++ b/plugins/topbar/src/tray/msg.rs
 @@ -98,7 +98,11 @@ pub(super) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
@@ -4876,7 +4786,7 @@ index 868b172ecbdefb4272d990761da6a46a22bdadc9..28dafa144872786d696e84b3e510e254
                  changed = true;
                  true
              }
-@@ -155,15 +159,19 @@ pub(super) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
+@@ -156,15 +160,19 @@ pub(super) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
                  if flags & 2 != 0 {
                      // hIcon = 0 is the off half of a blink, not a no-op (#622)
                      let raw = u(28) as i32 as isize as HICON;
@@ -4898,7 +4808,7 @@ index 868b172ecbdefb4272d990761da6a46a22bdadc9..28dafa144872786d696e84b3e510e254
                                  DestroyIcon(x.icon);
                              }
                              x.icon = ic;
-@@ -191,6 +199,10 @@ pub(super) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
+@@ -192,6 +200,10 @@ pub(super) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
                          changed = true;
                      }
                  }
@@ -4910,10 +4820,10 @@ index 868b172ecbdefb4272d990761da6a46a22bdadc9..28dafa144872786d696e84b3e510e254
              }
              _ => true,
 diff --git a/plugins/topbar/src/tray/proc.rs b/plugins/topbar/src/tray/proc.rs
-index dfbe0ca1942e5377e7b2a3bdc78ed9c8131da8e6..642a9f3d8075040218f9a70ef3ce4ad6b9f9ccdb 100644
+index 1d3ff1d905397a68df18c39ccf5274c20b1db6ca..50cff535f799c99de5f86448d2421939f28758f3 100644
 --- a/plugins/topbar/src/tray/proc.rs
 +++ b/plugins/topbar/src/tray/proc.rs
-@@ -114,12 +114,36 @@ pub(super) unsafe fn screen_bounds(window: HWND, rect: RECT) -> Option<RECT> {
+@@ -60,12 +60,42 @@ pub(super) unsafe fn screen_bounds(window: HWND, rect: RECT) -> Option<RECT> {
  }
  
  unsafe fn drawn_icon_bounds(index: usize) -> Option<RECT> {
@@ -4935,13 +4845,17 @@ index dfbe0ca1942e5377e7b2a3bdc78ed9c8131da8e6..642a9f3d8075040218f9a70ef3ce4ad6
 +    let use_palette = menubar::visible() && !drawer;
 +    let bar = if use_palette { menubar::window() } else { bar_hwnd };
      let main = client_bounds(bar).and_then(|client| {
++        if side_titles() {
+         let tray_start = client_layout(client).apps.0;
+         let grid = side_titles().then(|| Rows::side(client.right, tray_count()));
+-        screen_bounds(bar, slot_bounds(client, tray_start, slot.map_or(0, |i| tray_slot(i, chevron_shown())), grid))
++        return screen_bounds(bar, slot_bounds(client, tray_start, slot.map_or(0, |i| tray_slot(i, chevron_shown())), grid));
++        }
 +        if use_palette {
 +            let rect = menubar::palette_icon_bounds(slot.unwrap_or(0), chevron_shown(), client);
 +            return screen_bounds(bar, rect);
 +        }
-         let axis = if vert() { client.bottom } else { client.right };
--        let tray_start = layout(axis).apps.0;
--        let along = tray_start + sc(24) * slot.map_or(0, |i| tray_slot(i, chevron_shown()) as i32);
++        let axis = if vert() { client.bottom } else { client.right };
 +        let l = layout_for(axis, false);
 +        let along = if drawer {
 +            l.apps.0 + (menubar::folder_width() - sc(24)) / 2
@@ -4950,10 +4864,11 @@ index dfbe0ca1942e5377e7b2a3bdc78ed9c8131da8e6..642a9f3d8075040218f9a70ef3ce4ad6
 +        } else {
 +            l.apps.0 + sc(24) * slot.map_or(0, |i| tray_slot(i, chevron_shown()) as i32)
 +        };
-         screen_bounds(bar, main_icon_bounds(client, along))
++        screen_bounds(bar, main_icon_bounds(client, along))
      });
      let fly = TRAYFLY.get();
-@@ -129,7 +153,7 @@ unsafe fn drawn_icon_bounds(index: usize) -> Option<RECT> {
+     let overflow = if slot.is_none() && IsWindowVisible(fly) != 0 {
+@@ -74,7 +104,7 @@ unsafe fn drawn_icon_bounds(index: usize) -> Option<RECT> {
              .and_then(|i| screen_bounds(fly, overflow_icon_bounds(i, icons.len().min(6))))
      } else { None };
  
@@ -4962,7 +4877,7 @@ index dfbe0ca1942e5377e7b2a3bdc78ed9c8131da8e6..642a9f3d8075040218f9a70ef3ce4ad6
      let mut secondary = second::tray_icon_rects(index).into_iter()
          .filter_map(|(window, rect)| screen_bounds(window, rect));
      let first = primary.or_else(|| secondary.next());
-@@ -224,14 +248,19 @@ pub(crate) unsafe extern "system" fn tray_proc(hwnd: HWND, msg: u32, wp: WPARAM,
+@@ -172,14 +202,19 @@ pub(crate) unsafe extern "system" fn tray_proc(hwnd: HWND, msg: u32, wp: WPARAM,
      if msg == WM_COPYDATA {
          let c = &*(lp as *const Cds);
          if c.dw == 1 && c.cb as usize >= TRAY_DATA && !c.p.is_null() {

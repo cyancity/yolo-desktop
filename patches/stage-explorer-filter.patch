@@ -1,8 +1,8 @@
 diff --git a/stage_mgr_go/internal/catalog/catalog.go b/stage_mgr_go/internal/catalog/catalog.go
-index da30cd4..d1d4f93 100644
+index fac2ecfb0ef2a6dea9cc76f1c35b6b69f3aabc35..f68c905c0f9400df3e78f1d546b5cc1b577f4e9c 100644
 --- a/stage_mgr_go/internal/catalog/catalog.go
 +++ b/stage_mgr_go/internal/catalog/catalog.go
-@@ -59,16 +59,34 @@ const (
+@@ -63,11 +63,15 @@ const (
  )
  
  var excludedClasses = map[string]bool{
@@ -23,7 +23,9 @@ index da30cd4..d1d4f93 100644
  	// The Start menu, search and the notification center of Windows 11.
  	"Windows.UI.Composition.DesktopWindowContentBridge": true,
  	"XamlExplorerHostIslandWindow":                      true,
- }
+@@ -77,6 +81,20 @@ var excludedClasses = map[string]bool{
+ // taskbar, Task View and the like.
+ func IsShell(h winapi.HWND) bool { return excludedClasses[winapi.ClassName(h)] }
  
 +// allowedWindowClass reports whether a window of class belonging to exe may
 +// be managed by Stage Manager. Internal Windows shell helper classes are
@@ -42,7 +44,7 @@ index da30cd4..d1d4f93 100644
  // IsDesktop reports whether a window is the wallpaper.
  func IsDesktop(h winapi.HWND) bool {
  	c := winapi.ClassName(h)
-@@ -225,6 +243,9 @@ func (c *Catalog) inspect(h, fg winapi.HWND, floating bool) (Window, bool) {
+@@ -258,6 +276,9 @@ func (c *Catalog) inspect(h, fg winapi.HWND, floating, iconic bool) (Window, boo
  		return Window{}, false
  	}
  	id := c.resolve(h, class, pid)
@@ -54,7 +56,7 @@ index da30cd4..d1d4f93 100644
  	}
 diff --git a/stage_mgr_go/internal/catalog/catalog_test.go b/stage_mgr_go/internal/catalog/catalog_test.go
 new file mode 100644
-index 0000000..04a531a
+index 0000000000000000000000000000000000000000..04a531a5e6f81975b11ce25d9fa8ed9c663c35eb
 --- /dev/null
 +++ b/stage_mgr_go/internal/catalog/catalog_test.go
 @@ -0,0 +1,48 @@

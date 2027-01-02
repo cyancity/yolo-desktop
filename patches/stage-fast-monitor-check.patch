@@ -1,5 +1,5 @@
 diff --git a/stage_mgr_go/internal/winapi/monitor.go b/stage_mgr_go/internal/winapi/monitor.go
-index 8cc72fe..a7114d6 100644
+index 8cc72fe67d24a27c26f4c10d4cbd9ea4587210a4..a7114d63c27fe1fc4bf0e1128d8e276b956431f9 100644
 --- a/stage_mgr_go/internal/winapi/monitor.go
 +++ b/stage_mgr_go/internal/winapi/monitor.go
 @@ -33,6 +33,7 @@ type monitorInfoEx struct {
@@ -78,7 +78,7 @@ index 8cc72fe..a7114d6 100644
  
  // fitInto moves r as little as it takes into area. One larger than area
 diff --git a/stage_mgr_go/internal/winapi/monitor_test.go b/stage_mgr_go/internal/winapi/monitor_test.go
-index 5a6c925..da5b1e9 100644
+index 5a6c9251107e9ce775701ee27c123419c88022b3..da5b1e92b7d7f17425a71bcf7185e70b22fe7f67 100644
 --- a/stage_mgr_go/internal/winapi/monitor_test.go
 +++ b/stage_mgr_go/internal/winapi/monitor_test.go
 @@ -47,3 +47,25 @@ func TestFitInto(t *testing.T) {

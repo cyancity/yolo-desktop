@@ -1,37 +1,38 @@
 diff --git a/plugins/topbar/src/apps/exe.rs b/plugins/topbar/src/apps/exe.rs
-index 31869f183a3e5958c7c6c2d865ab1836516dde4d..506818eb0cd0d42e2344bee3d9c852a9e10665f7 100644
+index fa165b818d09135de22efd058a67c3f2c0146ba6..f0e8e7d263e540a35db8e8e5b773f39934ee5e56 100644
 --- a/plugins/topbar/src/apps/exe.rs
 +++ b/plugins/topbar/src/apps/exe.rs
-@@ -1,5 +1,5 @@
+@@ -1,6 +1,6 @@
  use super::*;
--use super::winfilter::{hidden_app_score, is_tray_main_window, is_vcl_proxy_window, too_small, visible_listable, WinFacts};
-+use super::winfilter::{hidden_app_score_exe, is_tray_main_window, is_vcl_proxy_window, too_small, visible_listable_exe, WinFacts};
+ use super::alt_tab::out_of_sight;
+-use super::winfilter::{hidden_app_score, is_helper_window, is_tray_main_window, too_small, visible_listable, WinFacts};
++use super::winfilter::{hidden_app_score_exe, is_helper_window, is_tray_main_window, too_small, visible_listable_exe, WinFacts};
+ use winrust_common::window_list::{is_proxy_owner, OwnerFacts};
  
  pub(crate) unsafe fn exe_of(h: HWND) -> String {
-     let mut pid = 0u32;
-@@ -85,7 +85,7 @@ pub(crate) unsafe extern "system" fn collect(h: HWND, lp: LPARAM) -> i32 {
+@@ -153,7 +153,7 @@ pub(super) unsafe fn on_the_list(h: HWND, elsewhere: impl FnOnce(HWND) -> bool)
          height: 0,
          hung: false,
      };
 -    if !visible_listable(&facts) {
 +    if !visible_listable_exe(&facts, &exe_of(h)) {
-         return 1;
+         return false;
      }
      let mut r: RECT = std::mem::zeroed();
-@@ -149,7 +149,7 @@ pub(crate) unsafe fn hidden_window_of(exe: &str) -> Option<(HWND, bool)> {
+@@ -218,7 +218,7 @@ pub(crate) unsafe fn hidden_window_of(exe: &str) -> Option<(HWND, bool)> {
              height,
              hung: IsHungAppWindow(h) != 0,
          };
 -        let Some(score) = hidden_app_score(&facts) else { return 1; };
 +        let Some(score) = hidden_app_score_exe(&facts, &f.exe) else { return 1; };
          let tray_main = is_tray_main_window(&facts);
+         if !tray_main && !super::shown::was_shown(h) { return 1; } // a helper form the app never shows
          if f.best.is_none_or(|(best, _, _)| score > best) {
-             f.best = Some((score, h, tray_main));
 diff --git a/plugins/topbar/src/apps/winfilter.rs b/plugins/topbar/src/apps/winfilter.rs
-index b9200f544a3954aa16db72e3a41bfc47cd00cb43..e489239b2e9c8f0ad56c295b18a8c2266b1c4c4d 100644
+index 40b79c7f5c0b4607b00b914d50fe5614df66cb32..3a9a93b88151e956bf0ee03de9e07cf7d2e7abcd 100644
 --- a/plugins/topbar/src/apps/winfilter.rs
 +++ b/plugins/topbar/src/apps/winfilter.rs
-@@ -60,6 +60,13 @@ pub(crate) fn is_helper_window(class: &str, title: &str) -> bool {
+@@ -53,6 +53,13 @@ pub(crate) fn is_helper_window(class: &str, title: &str) -> bool {
              | "Dwm"
              | "Shell_TrayWnd"
              | "Shell_SecondaryTrayWnd"
@@ -45,7 +46,7 @@ index b9200f544a3954aa16db72e3a41bfc47cd00cb43..e489239b2e9c8f0ad56c295b18a8c226
      ) || class.contains("TrayIconMessageWindow")
          || class.contains("QEventDispatcherWin32")
          || class.contains("QWindowTool")
-@@ -67,6 +74,22 @@ pub(crate) fn is_helper_window(class: &str, title: &str) -> bool {
+@@ -60,6 +67,22 @@ pub(crate) fn is_helper_window(class: &str, title: &str) -> bool {
          || matches!(title, "QTrayIconMessageWindow" | "Default IME" | "MSCTFIME UI" | "DWM Notification Window")
  }
  
@@ -68,7 +69,7 @@ index b9200f544a3954aa16db72e3a41bfc47cd00cb43..e489239b2e9c8f0ad56c295b18a8c226
  /// A visible top-level window belongs on the bar (and in Alt+Tab / Win+D).
  pub(crate) fn visible_listable(f: &WinFacts<'_>) -> bool {
      if f.cloaked || f.skipped || is_helper_window(f.class, f.title) {
-@@ -104,8 +127,17 @@ pub(crate) fn is_tray_main_window(f: &WinFacts<'_>) -> bool {
+@@ -97,8 +120,17 @@ pub(crate) fn is_tray_main_window(f: &WinFacts<'_>) -> bool {
  }
  
  /// A hidden window that can stand for the app's own main window, scored so the largest real app frame wins.
@@ -88,7 +89,7 @@ index b9200f544a3954aa16db72e3a41bfc47cd00cb43..e489239b2e9c8f0ad56c295b18a8c226
  pub(crate) fn hidden_app_score(f: &WinFacts<'_>) -> Option<u64> {
      if f.cloaked || f.skipped || f.hung || is_helper_window(f.class, f.title) {
          return None;
-@@ -382,3 +414,46 @@ mod tests {
+@@ -414,3 +446,46 @@ mod tests {
          assert!(!is_tray_main_window(&hidden("SomeTool", "Tool", WS_EX_TOOLWINDOW, WS_CAPTION, 500, 400)));
      }
  }

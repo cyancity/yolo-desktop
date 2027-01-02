@@ -501,7 +501,7 @@ index 0000000000000000000000000000000000000000..757e269a651d689701fd01b0c040cf59
 +    }
 +}
 diff --git a/plugins/topbar/src/tray/order.rs b/plugins/topbar/src/tray/order.rs
-index c49c0a344db84e1ba964591ce5d3d7839e69fd23..17aba599b6b32c9b48f74f11f25557d3b3610b5b 100644
+index ea0aa75b52e95dc6580c2e1dbbde90bb97160b58..fc7815767d29b370824a4477c4e6fcdf5d4cc338 100644
 --- a/plugins/topbar/src/tray/order.rs
 +++ b/plugins/topbar/src/tray/order.rs
 @@ -26,16 +26,87 @@ pub(super) unsafe fn post_icon_at(hwnd: HWND, uid: u32, cb: u32, ver: u32, ev: u
@@ -674,9 +674,9 @@ index c49c0a344db84e1ba964591ce5d3d7839e69fd23..17aba599b6b32c9b48f74f11f25557d3
 +        return TAPPS.with_borrow(|t| palette_order(t, shown.as_deref(), &covered, cap).0);
 +    }
      with_tray(|t, shown, all| {
-         let mut v: Vec<usize> = t.iter().enumerate().filter(|(_, x)| !x.hidden && kept(x, shown, all)).map(|(i, _)| i).collect();
-         // the saved list is also the order (#821); icons not in it keep the order they registered in, after the others
-@@ -226,6 +344,12 @@ pub(crate) fn drag_overflow(keys: impl IntoIterator<Item = String>, key: &str, t
+         let visible = t.iter().enumerate().filter(|(_, icon)| !icon.hidden);
+         if shown.is_empty() {
+@@ -234,6 +352,12 @@ pub(crate) fn drag_overflow(keys: impl IntoIterator<Item = String>, key: &str, t
  
  /// Indices into TAPPS of the icons only the flyout shows (everything not kept on the bar).
  pub(crate) fn over_idx() -> Vec<usize> {
@@ -690,10 +690,10 @@ index c49c0a344db84e1ba964591ce5d3d7839e69fd23..17aba599b6b32c9b48f74f11f25557d3
          if all { return Vec::new(); }
          let mut cells: Vec<_> = (0..t.len()).filter(|&i| !t[i].hidden && !kept(&t[i], shown, all)).collect();
 diff --git a/plugins/topbar/src/tray/tray_tests.rs b/plugins/topbar/src/tray/tray_tests.rs
-index 0a1eca162930896c7d8d1acecd08df31d146bda6..9d65ecf62f73bb79ec9b5819fa021a4e954fce0e 100644
+index 70635157d015944330ca9b6cda288bbe39c1bce9..c8a0afdbd95d4a2d7a4790af9f70e01d4137d9e8 100644
 --- a/plugins/topbar/src/tray/tray_tests.rs
 +++ b/plugins/topbar/src/tray/tray_tests.rs
-@@ -610,6 +610,53 @@ mod tray_cases {
+@@ -634,6 +634,53 @@ mod tray_cases {
          assert!(rect_changed(None, rc));
          assert!(!rect_changed(Some(rc), rc));
          assert!(rect_changed(Some(rc), [0, 1032, 1920, 1079]));

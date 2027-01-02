@@ -1,0 +1,58 @@
+diff --git a/plugins/topbar/src/dock_wake.rs b/plugins/topbar/src/dock_wake.rs
+index 757e269a651d689701fd01b0c040cf592793ed76..982e78c598f36666d27af80550666d097c6a6ab4 100644
+--- a/plugins/topbar/src/dock_wake.rs
++++ b/plugins/topbar/src/dock_wake.rs
+@@ -104,19 +104,12 @@ fn is_stage_parked(w: HWND) -> bool {
+ }
+ 
+ fn should_relocate(live_matches_display: bool, offscreen: bool, parked_in_stage: bool, remaining_ms: u64, expired: bool) -> bool {
+-    if live_matches_display {
++    // A visible window already has a valid home. Never reverse a move
++    // made after a click, even when the drag ends between timer ticks.
++    if live_matches_display || !offscreen {
+         return false;
+     }
+-    if parked_in_stage {
+-        return expired && offscreen;
+-    }
+-    if expired {
+-        return offscreen;
+-    }
+-    if offscreen && remaining_ms > WATCH_MS - OFFSCREEN_GRACE_MS {
+-        return false;
+-    }
+-    true
++    expired || (!parked_in_stage && remaining_ms <= WATCH_MS - OFFSCREEN_GRACE_MS)
+ }
+ 
+ pub(super) unsafe fn click(w: HWND) {
+@@ -270,6 +263,12 @@ pub(super) unsafe fn select(w: HWND, display: HMONITOR) {
+ // wait for Stage Manager's flight animation while the window is still parked.
+ pub(super) unsafe fn verify() {
+     let Some(mut req) = PENDING.get() else { return };
++    // Give a subsequent mouse drag ownership before trying to refocus,
++    // nudge or move the app. Short drags are covered by should_relocate.
++    if req.seen && GetAsyncKeyState(VK_LBUTTON as i32) < 0 {
++        cancel();
++        return;
++    }
+     let now = GetTickCount64();
+     let expired = now >= req.until;
+     let remaining = req.until.saturating_sub(now);
+@@ -413,6 +412,16 @@ mod tests {
+         assert!(!should_minimize(false, false, true));
+         assert!(should_minimize(true, false, true));
+     }
++    #[test]
++    fn manual_cross_monitor_drop_wins_even_between_timer_ticks() {
++        for left in [REACQUIRE_WINDOW_MS, WATCH_MS, 450, 1, 0] {
++            for parked in [true, false] {
++                assert!(!should_relocate(false, false, parked, left, left==0));
++            }
++        }
++        assert!(should_relocate(false, true, false, 0, true));
++    }
++
+     #[test]
+     fn parked_secondary_to_main() {
+         let r = centered(RECT { left: 7840, top: 259, right: 10336, bottom: 1900 }, RECT { left: 0, top: 0, right: 3840, bottom: 2160 });

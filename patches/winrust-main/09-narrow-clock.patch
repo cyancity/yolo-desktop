@@ -1,0 +1,21 @@
+diff --git a/plugins/topbar/src/paint/side_clock.rs b/plugins/topbar/src/paint/side_clock.rs
+index a9a64e9187152d4c4cf83d0daf188e8df882972e..a380c33260f882565e2fd22aaf08019aa65f021d 100644
+--- a/plugins/topbar/src/paint/side_clock.rs
++++ b/plugins/topbar/src/paint/side_clock.rs
+@@ -196,6 +196,16 @@ pub(crate) fn fit_line(
+             if let Some(px) = best_fit_px(base_px, floor_px, avail_w, |px| measure(short, px)) {
+                 return (short.to_string(), px);
+             }
++            // Even H:MM:SSP is too wide. Keep the period and drop seconds
++            // only when none of the full precision variants fits.
++            if compact.matches(':').count() == 2 {
++                if let Some((hm, _)) = compact.rsplit_once(':') {
++                    let minute = format!("{hm}{}", &compact[compact.len()-2..]);
++                    if let Some(px) = best_fit_px(base_px, floor_px, avail_w, |px| measure(&minute, px)) {
++                        return (minute, px);
++                    }
++                }
++            }
+         }
+     }
+     (fallbacks.pop().unwrap_or_else(|| text.to_string()), floor_px)

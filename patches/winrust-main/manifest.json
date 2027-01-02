@@ -2,15 +2,16 @@
   "schema": 1,
   "stage": {
     "repository": "https://github.com/e1roy/stage-manager-for-windows.git",
-    "tag": "0.2.24",
-    "commit": "1ca7f1e665728026d4c52f05a26423ccfad47080",
-    "tree": "77fd643800f6e5e6fc6b068f8bc6e7dd9a82c8a1",
-    "local_compatibility": ["stage-cached-identity.patch"]
+    "tag": "0.2.26",
+    "commit": "7005311df5cbde4b1f385b868d7f37fbc04c1932",
+    "tree": "a616dd25faca0b149c4f0c0421423fd3fd57a4ec",
+    "local_compatibility": ["stage-cached-identity.patch", "stage-arc-lens.patch", "stage-manual-drop.patch"]
   },
   "upstream": {
     "repository": "https://github.com/HuhDept/WinRust.git",
-    "branch": "v0.9.0",
-    "commit": "b2ee254914cfebaad4c1947e008626592fca28b8",
+    "branch": "v0.9.1",
+    "tree": "e2a4d07ca5d1947b25a1421e6b78e3fb27c34982",
+    "commit": "4ff03850167daf2408a3c9e5fb5c513812ba3102",
     "accepted_commits": [
       "e26f746",
       "9a67b9b",
@@ -23,15 +24,18 @@
       "d710b78",
       "adf32f8",
       "6f872c9",
-      "b2ee254"
+      "b2ee254",
+      "4ff0385"
     ],
     "patch_commits": {}
   },
   "patches": {
     "core_candidates": [
       "01-explorer-window-filter.patch",
-      "03-dock-wake-and-tray-handoff.patch"
+      "03-dock-wake-and-tray-handoff.patch",
+      "08-respect-manual-drop.patch", "09-narrow-clock.patch"
     ],
+    "local_compatibility": ["07b-stable-api.patch", "10-remote-test-fixtures.patch"],
     "personal_mods": [
       "04-storage-and-paths.patch",
       "05-media-island-and-lyrics.patch",

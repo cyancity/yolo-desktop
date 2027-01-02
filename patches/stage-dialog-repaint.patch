@@ -26,10 +26,10 @@ index 0000000000000000000000000000000000000000..81a53566139323e02fb7986661f37f5e
 +	}
 +}
 diff --git a/stage_mgr_go/internal/parking/parking.go b/stage_mgr_go/internal/parking/parking.go
-index 93013f8cbb91be068c1d13403e5e31774d43b68e..396b38a811e773d4d3d635a85807cfd38da38ee8 100644
+index 45759df3b11ee36d4dd378e417bf6b281804f6f8..d4188aec6db8f3b676e99d90dee4c05d850d2e0f 100644
 --- a/stage_mgr_go/internal/parking/parking.go
 +++ b/stage_mgr_go/internal/parking/parking.go
-@@ -726,13 +726,25 @@ func move(h winapi.HWND, p winapi.Point) bool {
+@@ -821,13 +821,25 @@ func move(h winapi.HWND, p winapi.Point) bool {
  	return winapi.SetWindowPos(h, 0, p.X, p.Y, 0, 0, moveFlags)
  }
  
@@ -59,10 +59,10 @@ index 93013f8cbb91be068c1d13403e5e31774d43b68e..396b38a811e773d4d3d635a85807cfd3
  
  // save writes the journal. Parking still works without it, only recovery
 diff --git a/stage_mgr_go/internal/winapi/window.go b/stage_mgr_go/internal/winapi/window.go
-index 1c6581ed292c56e92eb131304024661f739862a9..3d4befa7e6e24e4f688545da305dcae49484d1b1 100644
+index 496f6e0cb297b6455eded5425bd9216c56dcf446..812ae34d3a0c2560edeb7e48c0e2852b7af05333 100644
 --- a/stage_mgr_go/internal/winapi/window.go
 +++ b/stage_mgr_go/internal/winapi/window.go
-@@ -63,6 +63,7 @@ const (
+@@ -69,6 +69,7 @@ const (
  	SwpAsyncWindowPos = 0x4000
  	SwpFrameChanged   = 0x0020
  	SwpShowWindow     = 0x0040
@@ -70,7 +70,7 @@ index 1c6581ed292c56e92eb131304024661f739862a9..3d4befa7e6e24e4f688545da305dcae4
  
  	HwndTop       HWND = 0
  	HwndTopmost   HWND = ^HWND(0)     // -1
-@@ -291,11 +292,18 @@ func ShowNoActivate(h HWND) { procShowWindowAsync.Call(uintptr(h), swShowNoActiv
+@@ -297,11 +298,18 @@ func ShowNoActivate(h HWND) { procShowWindowAsync.Call(uintptr(h), swShowNoActiv
  func Hide(h HWND)           { procShowWindow.Call(uintptr(h), swHide) }
  func Minimize(h HWND)       { procShowWindowAsync.Call(uintptr(h), swMinimize) }
  

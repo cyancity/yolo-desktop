@@ -1,0 +1,209 @@
+diff --git a/stage_mgr_go/internal/app/app.go b/stage_mgr_go/internal/app/app.go
+index 7a9a74199b4a01b6df04485809a75b3661e26ae1..1bc1fa6bfd3f0a0e39e758f7b7a932e85b4ad32d 100644
+--- a/stage_mgr_go/internal/app/app.go
++++ b/stage_mgr_go/internal/app/app.go
+@@ -649,7 +649,7 @@ func (a *App) rescueLost(now time.Time) {
+ 	lost := map[winapi.HWND]time.Time{}
+ 	for _, w := range a.windows {
+ 		h := w.HWND
+-		if a.park.IsParked(h) || a.park.IsParked(catalog.RootOwner(h)) || winapi.IsZoomed(h) || winapi.OnAnyMonitor(w.Frame) {
++		if (a.drag != nil && a.drag.h == h) || a.park.IsParked(h) || a.park.IsParked(catalog.RootOwner(h)) || winapi.IsZoomed(h) || winapi.OnAnyMonitor(w.Frame) {
+ 			continue
+ 		}
+ 		since, ok := a.lost[h]
+@@ -700,7 +700,7 @@ func (a *App) managesHome(home winapi.Rect) bool {
+ // parkOn revalidates a capture without relying on a possibly stale DWM
+ // frame. For hosted apps compare the host process, not the child app.
+ func (a *App) parkOn(d *display, w catalog.Window) bool {
+-	if d == nil || !a.live(d) || a.park.IsParked(w.HWND) || !winapi.IsWindowVisible(w.HWND) {
++	if (a.drag != nil && a.drag.h == w.HWND) || d == nil || !a.live(d) || a.park.IsParked(w.HWND) || !winapi.IsWindowVisible(w.HWND) {
+ 		return false
+ 	}
+ 	if pid, _ := winapi.ProcessID(w.HWND); pid == 0 || pid != w.HostPID {
+diff --git a/stage_mgr_go/internal/app/drag.go b/stage_mgr_go/internal/app/drag.go
+index 909e1a16525f8476e5c531c96a6aac9cea9719d1..7652a6bba280213dc437b3fc06e0731d50b996b4 100644
+--- a/stage_mgr_go/internal/app/drag.go
++++ b/stage_mgr_go/internal/app/drag.go
+@@ -32,6 +32,9 @@ type drag struct {
+ 
+ // startDrag follows window h, which the user began to move.
+ func (a *App) startDrag(h winapi.HWND) {
++	// A manual move supersedes a previous asynchronous restore.
++	a.park.UserMoving(h)
++	delete(a.lost, h)
+ 	if a.drag != nil && a.drag.dwell != nil {
+ 		a.drag.dwell.Stop()
+ 	}
+@@ -134,6 +137,20 @@ func (a *App) windowMoved(h winapi.HWND) {
+ 		// A move whose start went unseen.
+ 		g = &drag{}
+ 	}
++	if moved && a.ready {
++		// The compositor can still report the old frame for a refresh
++		// after a mixed-DPI drop. Use the actual HWND rectangle first.
++		r := winapi.WindowRect(h)
++		dst := a.displayByHandle(winapi.MonitorFromRect(r))
++		if manualDropOutside(g.home, dst, dst != nil && a.managed(dst), winapi.OnAnyMonitor(r), winapi.IsIconic(h)) {
++			a.park.UserMoving(h)
++			if w, ok := a.listed(h); ok {
++				a.leave(g.home, w)
++			}
++			a.refreshSoon()
++			return
++		}
++	}
+ 	if !a.ready || a.park.IsParked(h) {
+ 		return
+ 	}
+diff --git a/stage_mgr_go/internal/app/manual_move.go b/stage_mgr_go/internal/app/manual_move.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..130b597f02127def784ca73904a736bf19d15892
+--- /dev/null
++++ b/stage_mgr_go/internal/app/manual_move.go
+@@ -0,0 +1,5 @@
++package app
++
++func manualDropOutside(from, to *display, managed, visible, iconic bool) bool {
++	return from != nil && to != nil && from != to && !managed && visible && !iconic
++}
+diff --git a/stage_mgr_go/internal/app/manual_move_test.go b/stage_mgr_go/internal/app/manual_move_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..08e5d97118312567cf6801051ae4293ef5073a45
+--- /dev/null
++++ b/stage_mgr_go/internal/app/manual_move_test.go
+@@ -0,0 +1,76 @@
++package app
++
++import (
++	"runtime"
++	"syscall"
++	"testing"
++	"time"
++	"unsafe"
++
++	"github.com/e1roy/stage_manager_for_windows/internal/catalog"
++	"github.com/e1roy/stage_manager_for_windows/internal/parking"
++	"github.com/e1roy/stage_manager_for_windows/internal/winapi"
++)
++
++func TestManualDropOutside(t *testing.T) {
++	p, q := &display{}, &display{}
++	if !manualDropOutside(p, q, false, true, false) {
++		t.Fatal("lost first drop")
++	}
++	if manualDropOutside(p, p, false, true, false) || manualDropOutside(p, nil, false, true, false) || manualDropOutside(p, q, true, true, false) || manualDropOutside(p, q, false, false, false) || manualDropOutside(p, q, false, true, true) {
++		t.Fatal("suppressed an ordinary drop or recovery")
++	}
++}
++
++// Exercise both handlers against a real HWND without mapping, focusing, or
++// sending input to it. Deliberately leave the cached frame on the primary.
++func TestManualDropWithStaleFrame(t *testing.T) {
++	runtime.LockOSThread()
++	defer runtime.UnlockOSThread()
++	var primary, other *display
++	for _, m := range winapi.Monitors() {
++		if m.Primary {
++			primary = newDisplay(m)
++		} else {
++			other = newDisplay(m)
++		}
++	}
++	if primary == nil || other == nil {
++		t.Skip("requires two monitors")
++	}
++	dll := syscall.NewLazyDLL("user32.dll")
++	class, _ := syscall.UTF16PtrFromString("STATIC")
++	hwnd, _, err := dll.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class)), 0, 0x80000000, 100, 100, 240, 120, 0, 0, 0, 0)
++	if hwnd == 0 {
++		t.Fatal(err)
++	}
++	defer dll.NewProc("DestroyWindow").Call(hwnd)
++	h := winapi.HWND(hwnd)
++	a := &App{ready: true, displays: []*display{primary, other}, park: parking.New(t.TempDir()), refreshTimer: time.NewTimer(time.Hour)}
++	defer a.refreshTimer.Stop()
++	for _, sibling := range []bool{true, false} {
++		if !winapi.Move(h, primary.mon.Work.Left+100, primary.mon.Work.Top+100) {
++			t.Fatal("set up primary")
++		}
++		a.windows = []catalog.Window{{HWND: h, App: "sample", Frame: winapi.WindowRect(h)}}
++		if sibling {
++			a.windows = append(a.windows, catalog.Window{HWND: h + 1, App: "sample", Frame: winapi.WindowRect(h)})
++		}
++		primary.model.Switch([]string{"sample"}, time.Now())
++		if !primary.model.OnStage("sample") {
++			t.Fatal("expected sample on primary")
++		}
++		a.startDrag(h)
++		if a.drag.home != primary || a.managed(other) {
++			t.Fatal("invalid origin or secondary")
++		}
++		if !winapi.Move(h, other.mon.Work.Left+100, other.mon.Work.Top+100) {
++			t.Fatal("cross display")
++		}
++		a.windowMoved(h)
++		a.park.Chase()
++		if primary.model.OnStage("sample") != sibling || a.drag != nil || winapi.MonitorFromRect(winapi.WindowRect(h)) != other.mon.Handle {
++			t.Fatalf("first drop failed, sibling on primary: %v", sibling)
++		}
++	}
++}
+diff --git a/stage_mgr_go/internal/parking/manual_move.go b/stage_mgr_go/internal/parking/manual_move.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..08ac845a6175ff526e8e523967867b8672ccf266
+--- /dev/null
++++ b/stage_mgr_go/internal/parking/manual_move.go
+@@ -0,0 +1,9 @@
++package parking
++
++import "github.com/e1roy/stage_manager_for_windows/internal/winapi"
++
++// UserMoving relinquishes the retry for just this window. Do not discard
++// its recovery journal or the home of a parked dialog when dragging.
++func (s *Service) UserMoving(h winapi.HWND) {
++	delete(s.homing, h)
++}
+diff --git a/stage_mgr_go/internal/parking/manual_move_test.go b/stage_mgr_go/internal/parking/manual_move_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..c9ea5f7873a08625a95f5334cc0b70cd93cdb6fa
+--- /dev/null
++++ b/stage_mgr_go/internal/parking/manual_move_test.go
+@@ -0,0 +1,38 @@
++package parking
++
++import (
++	"github.com/e1roy/stage_manager_for_windows/internal/winapi"
++	"runtime"
++	"testing"
++	"time"
++)
++
++func TestUserMovingCancelsPendingHome(t *testing.T) {
++	runtime.LockOSThread()
++	defer runtime.UnlockOSThread()
++	h := hiddenWindow(t)
++	defer destroyWindow(h)
++	s := New(t.TempDir())
++	orig := winapi.WindowRect(h)
++	s.homing[h] = homing{to: winapi.Point{X: orig.Left, Y: orig.Top}, at: time.Now().Add(-time.Second)}
++	s.homing[h+1] = homing{}
++	s.UserMoving(h)
++	if _, ok := s.homing[h]; ok || len(s.homing) != 1 {
++		t.Fatal("cancel only the old restore of this HWND")
++	}
++	delete(s.homing, h+1)
++	for _, m := range winapi.Monitors() {
++		if m.Primary {
++			continue
++		}
++		if !winapi.Move(h, m.Work.Left+120, m.Work.Top+120) {
++			t.Fatal("move failed")
++		}
++		s.Chase()
++		if winapi.MonitorFromRect(winapi.WindowRect(h)) != m.Handle {
++			t.Fatal("returned to primary")
++		}
++		return
++	}
++	t.Log("single monitor: only stale retry cancellation tested")
++}

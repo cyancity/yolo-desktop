@@ -31,7 +31,7 @@ index 0000000000000000000000000000000000000000..7361754dae5b5b25437dc2c361a4887e
 +	}
 +}
 diff --git a/stage_mgr_go/internal/parking/parking.go b/stage_mgr_go/internal/parking/parking.go
-index 396b38a811e773d4d3d635a85807cfd38da38ee8..298f09d89c4d1715245b146c7d7e048a47dabdce 100644
+index d4188aec6db8f3b676e99d90dee4c05d850d2e0f..0914d0116fffc61d1ceb58afc71a5bfc3f7cfeef 100644
 --- a/stage_mgr_go/internal/parking/parking.go
 +++ b/stage_mgr_go/internal/parking/parking.go
 @@ -17,6 +17,7 @@ import (
@@ -60,7 +60,7 @@ index 396b38a811e773d4d3d635a85807cfd38da38ee8..298f09d89c4d1715245b146c7d7e048a
  }
  
  // reframed reports whether the frame of h changed since it was parked.
-@@ -506,9 +508,18 @@ func (s *Service) CollectEscaped() []winapi.HWND {
+@@ -561,9 +563,18 @@ func (s *Service) CollectEscaped() []winapi.HWND {
  			continue
  		}
  		if winapi.MostlyOffscreen(r) {
@@ -82,7 +82,7 @@ index 396b38a811e773d4d3d635a85807cfd38da38ee8..298f09d89c4d1715245b146c7d7e048a
  			s.logf("parked %x %q moved itself from %v to %v", h, winapi.Title(h), p.Spot, r)
  			p.Spot = winapi.Point{X: r.Left, Y: r.Top}
  			s.parked[h] = p
-@@ -721,9 +732,27 @@ func spotFor(home winapi.Rect) winapi.Point {
+@@ -816,9 +827,27 @@ func spotFor(home winapi.Rect) winapi.Point {
  	return candidates[0]
  }
  
@@ -112,10 +112,10 @@ index 396b38a811e773d4d3d635a85807cfd38da38ee8..298f09d89c4d1715245b146c7d7e048a
  
  // Classic dialogs rely on background erase, often painting just their child
 diff --git a/stage_mgr_go/internal/winapi/window.go b/stage_mgr_go/internal/winapi/window.go
-index 3d4befa7e6e24e4f688545da305dcae49484d1b1..86f06e95d16bfb4468855f226cab0c867809085a 100644
+index 812ae34d3a0c2560edeb7e48c0e2852b7af05333..97291bf731a9bd2e03400fbcacaa5db43162305a 100644
 --- a/stage_mgr_go/internal/winapi/window.go
 +++ b/stage_mgr_go/internal/winapi/window.go
-@@ -64,6 +64,7 @@ const (
+@@ -70,6 +70,7 @@ const (
  	SwpFrameChanged   = 0x0020
  	SwpShowWindow     = 0x0040
  	SwpNoCopyBits     = 0x0100

@@ -1,8 +1,8 @@
 diff --git a/stage_mgr_go/internal/app/app.go b/stage_mgr_go/internal/app/app.go
-index 79af798a669739550c39bcdce59cae03fb86edc1..f78cbac2fb70ab97ca3f2ec950497ea9b430b897 100644
+index 1ca6ec9e28506ca3bbb49affa62de6124eb7c657..cbdb80fef324f2c08e77717e81e86265316dedd1 100644
 --- a/stage_mgr_go/internal/app/app.go
 +++ b/stage_mgr_go/internal/app/app.go
-@@ -196,6 +196,7 @@ type App struct {
+@@ -199,6 +199,7 @@ type App struct {
  
  	refreshTimer *time.Timer
  	coverTimer   *time.Timer
@@ -10,10 +10,10 @@ index 79af798a669739550c39bcdce59cae03fb86edc1..f78cbac2fb70ab97ca3f2ec950497ea9
  	fg           struct {
  		h     winapi.HWND
  		tries int
-@@ -707,6 +708,9 @@ func (a *App) refresh() {
- 	}
+@@ -764,6 +765,9 @@ func (a *App) refresh() {
  	a.reparkEscaped()
- 	a.windows = a.cat.Windows()
+ 	a.listWindows()
+ 	a.letFree()
 +	if a.recoverMissedSwitch() {
 +		return
 +	}
@@ -76,10 +76,10 @@ index 0000000000000000000000000000000000000000..f6f3ff6481ba2a297ee1145dbc0a52a5
 +	return true
 +}
 diff --git a/stage_mgr_go/internal/app/events.go b/stage_mgr_go/internal/app/events.go
-index f37e176ec0db5de296b6110b0be20c40220593ae..0965576f16e2014457f4386a2d29be40e1c3f3ed 100644
+index 70491870ed48b739991214f6df3d5539e22a76e6..6e9ef13f988c4b8642eecc679d73cd2692284a76 100644
 --- a/stage_mgr_go/internal/app/events.go
 +++ b/stage_mgr_go/internal/app/events.go
-@@ -531,6 +531,16 @@ func (a *App) onWinEvent(event uint32, h winapi.HWND) {
+@@ -647,6 +647,16 @@ func (a *App) onWinEvent(event uint32, h winapi.HWND) {
  		if h == winapi.Foreground() {
  			a.updateAutoHide()
  		}
@@ -97,19 +97,19 @@ index f37e176ec0db5de296b6110b0be20c40220593ae..0965576f16e2014457f4386a2d29be40
  		// a floating strip is covered.
  		if !a.park.IsParked(h) && a.settings.Mode == settings.Floating && a.coverTimer == nil && winapi.Root(h) == h {
 diff --git a/stage_mgr_go/internal/app/switch.go b/stage_mgr_go/internal/app/switch.go
-index 026febb9984bd55cc7c943ad0d726c667588e1d2..3e8b264ea9680dfedeef257b356a4b0078a4a5ae 100644
+index f0e149da6029f87812917cf635c8c2656fe691b4..f50e76668652b694601d242aa9d586dc99672e34 100644
 --- a/stage_mgr_go/internal/app/switch.go
 +++ b/stage_mgr_go/internal/app/switch.go
-@@ -305,6 +305,7 @@ func (h *handover) land() {
+@@ -313,6 +313,7 @@ func (h *handover) land(sent func()) {
  		// the window they stay under: they come home on top, and it goes back
  		// above them in the same raise, not in one of its own that would race
  		// with theirs.
 +		h.a.correctBackground(h.departing)
- 		h.a.park.UnparkUnder(h.front, parked...)
+ 		h.a.park.UnparkThen(h.front, sent, parked...)
  		if h.activate && !h.early && h.focus != 0 {
  			ok := winapi.Activate(h.focus)
 diff --git a/stage_mgr_go/internal/parking/parking.go b/stage_mgr_go/internal/parking/parking.go
-index 298f09d89c4d1715245b146c7d7e048a47dabdce..0711a2e4010667059af5c0d8e850a086fa4b8eb9 100644
+index 0914d0116fffc61d1ceb58afc71a5bfc3f7cfeef..ecaaa4e13f8f09bc0d4a5d3b51b57d1d6be20e71 100644
 --- a/stage_mgr_go/internal/parking/parking.go
 +++ b/stage_mgr_go/internal/parking/parking.go
 @@ -65,6 +65,7 @@ type parked struct {
@@ -120,7 +120,7 @@ index 298f09d89c4d1715245b146c7d7e048a47dabdce..0711a2e4010667059af5c0d8e850a086
  	retriedEdge bool
  	Frame       winapi.Point // the room its frame took on the desktop (winapi.FrameSize)
  }
-@@ -487,6 +488,29 @@ func (s *Service) RestoreAll() {
+@@ -542,6 +543,29 @@ func (s *Service) RestoreAll() {
  	s.save()
  }
  

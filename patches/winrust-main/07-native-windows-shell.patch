@@ -1,8 +1,8 @@
 diff --git a/plugins/topbar/src/activate/launch.rs b/plugins/topbar/src/activate/launch.rs
-index 5c5720ea41225e9a302dd7a0810491c6910f87f1..9669e6ba418d5f6d67082368eab12fd6562b8daf 100644
+index 5b10d4f25cca9c85ae6398e315e0018ed933f037..fa0f10edfef4e92c851ebd1272d933d5b72dbf1d 100644
 --- a/plugins/topbar/src/activate/launch.rs
 +++ b/plugins/topbar/src/activate/launch.rs
-@@ -139,7 +139,8 @@ pub(crate) unsafe fn open(path: &[u16]) {
+@@ -169,7 +169,8 @@ pub(crate) unsafe fn open(path: &[u16]) {
          bump(&p);
      }
      if p.to_lowercase().starts_with("ms-settings:") {
@@ -13,7 +13,7 @@ index 5c5720ea41225e9a302dd7a0810491c6910f87f1..9669e6ba418d5f6d67082368eab12fd6
      if let Some(exe) = file_manager::replacement() && let Some(target) = file_manager::target(&p, &exe) {
          target.launch(&exe, false);
 diff --git a/plugins/topbar/src/bar_click.rs b/plugins/topbar/src/bar_click.rs
-index 2d37aded69819c6b4e2cda225413494bfbd90938..05954f3bf8a8f36b962691b0a6ca6f3e736dbf8e 100644
+index 01ed31e265ad2407ad6769940374428867e33415..378eb598421973e9410d8ed300dfe8cc4d82f5e4 100644
 --- a/plugins/topbar/src/bar_click.rs
 +++ b/plugins/topbar/src/bar_click.rs
 @@ -3,10 +3,77 @@
@@ -96,10 +96,13 @@ index 2d37aded69819c6b4e2cda225413494bfbd90938..05954f3bf8a8f36b962691b0a6ca6f3e
      }
      match h {
          // the wide pill is a search field itself: typing goes into it, the results open over it (#228)
-@@ -42,34 +109,22 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
+@@ -41,35 +108,23 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
+         // right click: the virtual desktops (#367). Windows' own shortcuts for them need Explorer, like Win+Tab above
          TASKVIEW if !left && !mid && !find_other("Shell_TrayWnd").is_null() => desktops_menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), TASKVIEW)),
          TASKVIEW if left => toggle_task_grid(),
-         // left: the language picker; right: straight to the next one (Win+Space is explorer's, gone under rs-shell)
+-        // left: the language picker; right: straight to the next one (Win+Space is taken by the bar when there is more
+-        // than one input method, and is gone under rs-shell)
++        // left: the language picker; right: straight to the next one (Win+Space is explorer's, gone under rs-shell)
 +        DRAWER => menubar::drawer_click(left),
 +        favorites::FIRST..=favorites::LAST => favorites::click(h, left),
 +        POCKET => menubar::toggle(),
@@ -112,7 +115,7 @@ index 2d37aded69819c6b4e2cda225413494bfbd90938..05954f3bf8a8f36b962691b0a6ca6f3e
 -            NetRightClick::SettingsMenu => {
 -                // right click with no wireless adapter: only Network settings (like Windows 11's Ethernet icon)
 -                let items = vec![
--                    fly::MItem::new(t!("Параметры сети", "Network settings", ar: "إعدادات الشبكة", ja: "ネットワーク設定", pt: "Configurações de rede", zh: "网络设置", es: "Configuración de red", de: "Netzwerkeinstellungen", fr: "Paramètres réseau", tr: "Ağ ayarları", tw: "網路設定", uk: "Параметри мережі")),
+-                    fly::MItem::new(t!("Параметры сети", "Network settings", ar: "إعدادات الشبكة", ja: "ネットワーク設定", pt: "Configurações de rede", zh: "网络设置", es: "Configuración de red", de: "Netzwerkeinstellungen", fr: "Paramètres réseau", tr: "Ağ ayarları", tw: "網路設定", uk: "Параметри мережі", pl: "Ustawienia sieci")),
 -                ];
 -                fly::menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), WIFI_I), None, items, |_| {
 -                    open(&wide("ms-settings:network"));
@@ -120,7 +123,6 @@ index 2d37aded69819c6b4e2cda225413494bfbd90938..05954f3bf8a8f36b962691b0a6ca6f3e
 -            }
 -        },
 -        VOL_I if !left => {
--            fly::close_now();
 -            if mid {
 -                fly::output_menu(false);
 -            } else {
@@ -143,16 +145,7 @@ index 2d37aded69819c6b4e2cda225413494bfbd90938..05954f3bf8a8f36b962691b0a6ca6f3e
          POW_R | POW_S | POW_H if left => power_click(h),
          POW_R => restart_menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), POW_R)),
          KEYB if left => fly::touch_keyboard(),
-@@ -94,7 +149,7 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
-                 if left {
-                     fly_toggle();
-                 } else if !mid {
--                    choose_shown(); // right-click / two-finger tap: manage which icons stay on the bar
-+                    fly_toggle(); // the ellipsis opens the complete tray list directly
-                 }
-             } else if mid || (left && GetAsyncKeyState(VK_CONTROL as i32) < 0) {
-                 if let Some(k) = bar_idx().get(slot - 1).and_then(|&i| TAPPS.with_borrow(|t| t.get(i).map(|x| x.key.clone()))) {
-@@ -106,8 +161,6 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
+@@ -109,8 +164,6 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
                  ti.into_iter().for_each(|ti| tray_click(ti, left));
              }
          }
@@ -161,44 +154,53 @@ index 2d37aded69819c6b4e2cda225413494bfbd90938..05954f3bf8a8f36b962691b0a6ca6f3e
          1.. => {
              if mid && opt(Opt::MidNew) == 2 { return; }
              if mid && opt(Opt::MidNew) == 1 {
-@@ -128,6 +181,7 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
-                         (p.file_manager, p.lnk.clone(), p.target.clone())
+@@ -132,6 +185,7 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
+                         (p.file_manager, p.lnk.clone(), p.target.clone(), direct)
                      }));
-                     if let Some((manager, lnk, target)) = launch {
+                     if let Some((manager, lnk, target, direct)) = launch {
 +                        if let Some(p) = pin { dock_wake::launch(p); }
                          if mac_dock() {
                              // the Mac's launch bounce, until the app's window shows up
                              if let Some(p) = pin {
-@@ -168,12 +222,8 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
+@@ -175,21 +229,8 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
                      }
                  }
                  (Some(&w), true) => {
 -                    // like the Windows taskbar: the active app's button minimizes it, a minimized one restores, any other raises
 -                    let fg = GetForegroundWindow();
--                    // the button's cached list can miss a window the app made or swapped while in front (#2211):
--                    // when it does, ask whether the foreground window is still the button's app by identity
--                    let active = wins.contains(&fg) || (!fg.is_null() && same_app_window(fg, w));
--                    toggle_window(w, fg, active && IsIconic(fg) == 0);
+-                    // inference may stand in for a stale button only: while this button's own window is live,
+-                    // visible and enabled, an unlisted foreground window of the same app is another window
+-                    // (#3707), and the click raises this button's window instead of minimizing that one. A modal
+-                    // dialog of `w` disables `w`, and the dialog itself (unlisted, no `WS_EX_APPWINDOW`) is this
+-                    // button's active window: the click minimizes `w`, the dialog ignoring `SC_MINIMIZE` (#2211).
+-                    let own_stale = stale_button(IsWindow(w) != 0, IsWindowVisible(w) != 0, IsWindowEnabled(w) != 0);
+-                    let fg_owner = if fg.is_null() { null_mut() } else { GetWindow(fg, GW_OWNER) };
+-                    let fg_appwindow = !fg.is_null() && GetWindowLongW(fg, GWL_EXSTYLE) as u32 & WS_EX_APPWINDOW != 0;
+-                    let active = fg == w || modal_dialog_of(fg as usize, fg_owner as usize, w as usize, fg_appwindow) || (
+-                        BTNS.with_borrow(|buttons| can_infer_active_window(fg, crate::fullscreen::desktop_class(fg), own_stale, uncombine(), buttons))
+-                        && same_app_window(fg, w)
+-                    );
+-                    toggle_window(w, fg, active && !crate::activate::needs_restore(fg));
 +
 +                    dock_wake::click(w);
                  }
                  _ => {}
              }
 diff --git a/plugins/topbar/src/bar_proc.rs b/plugins/topbar/src/bar_proc.rs
-index 326ef9eab6172c81cb1d8b666199ff63bfedddd0..98d579ef20ffc87e5ccc3f753952411ed1ea7afa 100644
+index e5b0161ff40ebc95d2fd11ac6323c81dbc797582..147173d227e72c402f202b841c075eed4e6e2cad 100644
 --- a/plugins/topbar/src/bar_proc.rs
 +++ b/plugins/topbar/src/bar_proc.rs
-@@ -5,6 +5,9 @@ use super::*;
- 
+@@ -4,6 +4,9 @@
+ use super::*;
  pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
      if msg == SNIP && matches!(wp, 0 | 1 | 3 | 6) { clip::hint::dismiss(); }
 +    if msg == WM_THEMECHANGED || msg == WM_SYSCOLORCHANGE || (msg == WM_SETTINGCHANGE && wp == 0) {
 +        dock_scene::changed(hwnd);
 +    }
      if matches!(msg, WM_LBUTTONDOWN | WM_LBUTTONUP) { drop_target::bar_press(msg == WM_LBUTTONDOWN); } // a held click of our own is no file drag
-     if msg == i18n::shortcuts::msg() {
-         i18n::shortcuts::reload(); // the shortcut settings changed: the keyboard hook reads the cached table
-@@ -28,6 +31,13 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
+     if matches!(msg, WM_LBUTTONDOWN | WM_LBUTTONUP | WM_MBUTTONDOWN) { here::pressed(hwnd); }
+     if winrust_common::startmenu::is_changed_message(msg) { fly::start_preferences_changed(); return 0; }
+@@ -31,6 +34,13 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
              i18n::style::broadcast();
          }
      }
@@ -211,9 +213,9 @@ index 326ef9eab6172c81cb1d8b666199ff63bfedddd0..98d579ef20ffc87e5ccc3f753952411e
 +    }
      if (msg == WM_THEMECHANGED || (msg == WM_SETTINGCHANGE && wp == 0)) && i18n::style::refresh_windows_look() {
          // A saved look can change the bar's shape and opacity too, not just its RGB palette.
-         if BAR.load(Relaxed) != 0 { relook(true); }
-@@ -108,8 +118,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
-             }
+         winrust_common::dwrite::invalidate_formats();
+@@ -111,8 +121,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
+             if all { crate::second::raise(); }
          }
          WIN_START => {
 -            // wp 1: the program chosen for Start did not start
@@ -221,20 +223,20 @@ index 326ef9eab6172c81cb1d8b666199ff63bfedddd0..98d579ef20ffc87e5ccc3f753952411e
 +            keys(&[VK_CONTROL, VK_ESCAPE]);
              dim::wake(hwnd);
          }
-         ALT_TAB => { dim::wake(hwnd); alt_tab(wp == 1); }
-@@ -206,6 +215,8 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
-             barmon::apply();
+         ALT_TAB => { dim::wake(hwnd); alt_tab(wp == 1, lp == 1); }
+@@ -215,6 +224,8 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
              apply_main_scale(s);
              place(hwnd);
+             fs_update(hwnd);
 +            menubar::visibility(true);
 +            island::wake();
          }
          WM_DISPLAYCHANGE => {
              snapview::invalidate_monitors();
-@@ -219,12 +230,15 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
-                 second::clear_icons();
+@@ -229,12 +240,15 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
              }
-             place(hwnd);
+             hide_taskbar_if_shown();
+             place(hwnd); fs_update(hwnd); // display mode changes can turn exclusive fullscreen on/off in place (Alt+Enter)
 +            menubar::visibility(true);
 +            island::wake();
          }
@@ -248,19 +250,19 @@ index 326ef9eab6172c81cb1d8b666199ff63bfedddd0..98d579ef20ffc87e5ccc3f753952411e
              SetTimer(hwnd, 43, 700, None);
          }
          WM_SETTINGCHANGE if wp == SPI_SETWORKAREA as usize => {
-@@ -232,6 +246,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
-         }
-         WM_WTSSESSION_CHANGE => session_changed(hwnd, wp as u32),
+@@ -246,6 +260,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
+         0x0218 if on_power_broadcast(hwnd, wp) => return 1, // WM_POWERBROADCAST
          WM_DESTROY => {
+             taskbar::begin_shutdown();
 +            menubar::close();
              snapview::stop();
-             tiler::close(); dim::shutdown(hwnd); outside_click::shutdown(); // the tiled windows go back where they were
+             tiler::close(); always_on_top::cleanup(); dim::shutdown(hwnd); outside_click::shutdown(); // the tiled windows go back where they were
              liquid::stop(); shelf::release(); mac::release_unused();
 diff --git a/plugins/topbar/src/fly/menus.rs b/plugins/topbar/src/fly/menus.rs
-index 2dec4da2c3b0f2e56152339996b641a9db50d00d..1abcb2e19c8186821d223a47a3d63797e1ad1434 100644
+index 670ec1f116f818f048da1868201c09d4df8b5d9d..fe665bd73c4fabb8b714e4d10ff123f52f3af55a 100644
 --- a/plugins/topbar/src/fly/menus.rs
 +++ b/plugins/topbar/src/fly/menus.rs
-@@ -178,10 +178,10 @@ pub(crate) fn bar_menu_label(i: crate::barmenu::Item, op: u8) -> String {
+@@ -184,10 +184,10 @@ pub(crate) fn bar_menu_label(i: crate::barmenu::Item, op: u8) -> String {
  pub(crate) fn available(i: crate::barmenu::Item) -> bool {
      use crate::barmenu::Item as B;
      match i {
@@ -274,16 +276,16 @@ index 2dec4da2c3b0f2e56152339996b641a9db50d00d..1abcb2e19c8186821d223a47a3d63797
          B::QuickSettings => crate::opt(Opt::NoNet) != 0 && crate::opt(Opt::NoSound) != 0,
          _ => true,
      }
-@@ -194,7 +194,7 @@ fn bar_menu_hint(i: crate::barmenu::Item) -> &'static str {
+@@ -199,7 +199,7 @@ fn bar_menu_hint(i: crate::barmenu::Item) -> &'static str {
+     match i {
          B::QuickSettings => "Win+A",
-         B::WinSettings => "Win+I",
          B::ShowDesktop => "Win+D",
 -        B::TaskMgr => "Ctrl+Shift+Esc",
 +        B::TaskMgr => "",
          _ => "",
      }
  }
-@@ -205,17 +205,48 @@ fn bar_menu_hint(i: crate::barmenu::Item) -> &'static str {
+@@ -210,17 +210,48 @@ fn bar_menu_hint(i: crate::barmenu::Item) -> &'static str {
  /// lock) are new rows of the same menu. The last arrangement offers its undo first, like Windows 10's menu does.
  pub fn context_menu(x: i32) {
      use crate::barmenu::Item as B;
@@ -300,9 +302,9 @@ index 2dec4da2c3b0f2e56152339996b641a9db50d00d..1abcb2e19c8186821d223a47a3d63797
 +    let mut ids: Vec<Entry> = Vec::new();
      if let Some(kind) = crate::arrange::undo_kind() {
          items.push(MItem::new(match kind {
-             B::Cascade => tf!("Отменить «Окна каскадом»", "Undo Cascade windows", ar: "التراجع عن ترتيب النوافذ المتتالي", ja: "「重ねて表示」を元に戻す", pt: "Desfazer Janelas em cascata", zh: "撤销层叠窗口", es: "Deshacer Mostrar ventanas en cascada", de: "Fenster überlappen rückgängig machen", fr: "Annuler Fenêtres en cascade", tr: "Pencereleri basamakla geri al", tw: "復原層疊顯示視窗", uk: "Скасувати «Вікна каскадом»"),
-             B::Stacked => tf!("Отменить «Окна стопкой»", "Undo Show windows stacked", ar: "التراجع عن إظهار النوافذ مكدّسة", ja: "「上下に並べて表示」を元に戻す", pt: "Desfazer Mostrar janelas empilhadas", zh: "撤销堆叠显示窗口", es: "Deshacer Mostrar ventanas apiladas", de: "Fenster stapeln rückgängig machen", fr: "Annuler Afficher les fenêtres empilées", tr: "Pencereleri yığın yap geri al", tw: "復原堆疊顯示視窗", uk: "Скасувати «Вікна стосом»"),
-             _ => tf!("Отменить «Окна рядом»", "Undo Show windows side by side", ar: "التراجع عن إظهار النوافذ جنبًا إلى جنب", ja: "「横に並べて表示」を元に戻す", pt: "Desfazer Mostrar janelas lado a lado", zh: "撤销并排显示窗口", es: "Deshacer Mostrar ventanas en paralelo", de: "Fenster nebeneinander anzeigen rückgängig machen", fr: "Annuler Afficher les fenêtres côte à côte", tr: "Pencereleri yan yana göster geri al", tw: "復原並排顯示視窗", uk: "Скасувати «Вікна поруч»"),
+             B::Cascade => tf!("Отменить «Окна каскадом»", "Undo Cascade windows", ar: "التراجع عن ترتيب النوافذ المتتالي", ja: "「重ねて表示」を元に戻す", pt: "Desfazer Janelas em cascata", zh: "撤销层叠窗口", es: "Deshacer Mostrar ventanas en cascada", de: "Fenster überlappen rückgängig machen", fr: "Annuler Fenêtres en cascade", tr: "Pencereleri basamakla geri al", tw: "復原層疊顯示視窗", uk: "Скасувати «Вікна каскадом»", pl: "Cofnij rozmieszczenie kaskadowe"),
+             B::Stacked => tf!("Отменить «Окна стопкой»", "Undo Show windows stacked", ar: "التراجع عن إظهار النوافذ مكدّسة", ja: "「上下に並べて表示」を元に戻す", pt: "Desfazer Mostrar janelas empilhadas", zh: "撤销堆叠显示窗口", es: "Deshacer Mostrar ventanas apiladas", de: "Fenster stapeln rückgängig machen", fr: "Annuler Afficher les fenêtres empilées", tr: "Pencereleri yığın yap geri al", tw: "復原堆疊顯示視窗", uk: "Скасувати «Вікна стосом»", pl: "Cofnij ułożenie w stos"),
+             _ => tf!("Отменить «Окна рядом»", "Undo Show windows side by side", ar: "التراجع عن إظهار النوافذ جنبًا إلى جنب", ja: "「横に並べて表示」を元に戻す", pt: "Desfazer Mostrar janelas lado a lado", zh: "撤销并排显示窗口", es: "Deshacer Mostrar ventanas en paralelo", de: "Fenster nebeneinander anzeigen rückgängig machen", fr: "Annuler Afficher les fenêtres côte à côte", tr: "Pencereleri yan yana göster geri al", tw: "復原並排顯示視窗", uk: "Скасувати «Вікна поруч»", pl: "Cofnij ułożenie obok siebie"),
          }));
 -        ids.push(None);
 +        ids.push(Entry::Undo);
@@ -334,7 +336,7 @@ index 2dec4da2c3b0f2e56152339996b641a9db50d00d..1abcb2e19c8186821d223a47a3d63797
      for (i, sep) in crate::barmenu::shown(&crate::barmenu::order(), available) {
          let mut it = MItem::new(bar_menu_label(i, op));
          if matches!(i, B::Lock) {
-@@ -236,45 +267,73 @@ pub fn context_menu(x: i32) {
+@@ -242,47 +273,73 @@ pub fn context_menu(x: i32) {
              }
          }
          if matches!(i, B::CloseBar) {
@@ -352,10 +354,13 @@ index 2dec4da2c3b0f2e56152339996b641a9db50d00d..1abcb2e19c8186821d223a47a3d63797
 +            added_custom = true;
 +        }
      }
-     menu(x, None, items, move |i| unsafe {
+-    let look = desktop::Look::load(&ids);
+-    widen_next_menu(48);
+-    show_menu(x, None, items, Some(look), move |i| unsafe {
 -        let choice = ids.get(i).copied().flatten();
 -        // The isolated preview can show the confirmation, but never perform a command.
 -        if PREVIEW.load(Relaxed) && choice != Some(B::CloseBar) { return; }
++    menu(x, None, items, move |i| unsafe {
 +        let choice = ids.get(i).copied();
 +        if PREVIEW.load(Relaxed) && !matches!(choice,Some(Entry::Standard(B::CloseBar))) { return; }
          match choice {
@@ -364,12 +369,12 @@ index 2dec4da2c3b0f2e56152339996b641a9db50d00d..1abcb2e19c8186821d223a47a3d63797
 -            Some(B::Stacked) => crate::arrange::arrange(B::Stacked),
 -            Some(B::SideBySide) => crate::arrange::arrange(B::SideBySide),
 -            Some(B::ShowDesktop) => winrust_common::desktop::toggle(),
--            // with rtaskmgr-win32 installed this is our task manager; a full path because explorer.exe does not search PATH
--            Some(B::TaskMgr) => open(&wide(&format!(r"{}\System32\taskmgr.exe", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())))),
+-            // prefer rtaskmgr-win32.exe directly when installed, falling back to System32\taskmgr.exe
+-            Some(B::TaskMgr) => open_taskmgr(),
 -            Some(B::Lock) => crate::arrange::set_locked(!crate::arrange::locked()),
 -            Some(B::BarSettings) => crate::open_bar_settings(),
 -            Some(B::QuickSettings) => crate::fly::toggle(crate::fly::Kind::Quick),
--            Some(B::WinSettings) => open(&wide("ms-settings:")),
+-            Some(B::WinSettings) => crate::activate::open_settings_shortcut("ms-settings:"),
 -            Some(B::Personalization) => open(&wide("ms-settings:personalization")),
 -            Some(B::DiskCleaner) => open_cleaner(),
 +            Some(Entry::Standard(B::QuickSettings)) => crate::keys(&[VK_LWIN,0x41]),
@@ -431,7 +436,7 @@ index 2dec4da2c3b0f2e56152339996b641a9db50d00d..1abcb2e19c8186821d223a47a3d63797
      });
  }
 diff --git a/plugins/topbar/src/fly/open.rs b/plugins/topbar/src/fly/open.rs
-index ad88b12abb4a51bfdcfe970e9df097245f79696c..9f8f7a0185ad2d28dda90c940d56803b9b2adaee 100644
+index 5a84e53d3f7ef50949c6c5f742321dd45120bb79..97a4352ffa844e2af9cd3252a28c7e8d0ed583af 100644
 --- a/plugins/topbar/src/fly/open.rs
 +++ b/plugins/topbar/src/fly/open.rs
 @@ -3,6 +3,10 @@
@@ -442,7 +447,7 @@ index ad88b12abb4a51bfdcfe970e9df097245f79696c..9f8f7a0185ad2d28dda90c940d56803b
 +        unsafe { crate::keys(chord) };
 +        return;
 +    }
-     show_panel(k, catalog, true);
+     show_panel(k, catalog, true, null_mut());
  }
  
 diff --git a/plugins/topbar/src/native_shell.rs b/plugins/topbar/src/native_shell.rs
@@ -484,7 +489,7 @@ index 0000000000000000000000000000000000000000..4fdfc46e20e1306acca31ff72f540f91
 +    assert!(panel_keys(fly::Kind::Menu).is_none());
 +}
 diff --git a/plugins/topbar/src/run/hook.rs b/plugins/topbar/src/run/hook.rs
-index a6d1047b994b09daa413e7a81ee431d2713f7d04..1496d866a06d8d5be1a8fdcce608451478e9a840 100644
+index 3d47e3e8be7090c31d03958981c021de01916aea..ffca6bc5b3cf4bbe74895c8ca7685a9e29bf55cd 100644
 --- a/plugins/topbar/src/run/hook.rs
 +++ b/plugins/topbar/src/run/hook.rs
 @@ -1,7 +1,7 @@
@@ -493,11 +498,11 @@ index a6d1047b994b09daa413e7a81ee431d2713f7d04..1496d866a06d8d5be1a8fdcce6084514
  use super::*;
 -use super::desktops::lock_pressed;
 +use super::desktops::{lock_pressed, switch_desktop};
- use super::hook_match::{InjectedAction, held_after, match_touchpad_gesture, step_injected_gesture, volume_key};
- use super::hook_shortcuts::handle_shortcuts;
- use super::synth::{
-@@ -9,10 +9,65 @@ use super::synth::{
-     queue_release, remote_win, should_probe_win, stuck_win, track_alt_key, win_down_after, win_reset_if_stale,
+ use super::hook_match::{
+     InjectedAction, chord_needs_masked_release, held_after, is_lock_key, is_win_mask_vk, match_touchpad_gesture,
+     should_open_start_on_win_up, should_swallow_win_down, step_injected_gesture, volume_key,
+@@ -13,10 +13,65 @@ use super::synth::{
+     queue_release, remote_win, should_probe_win, track_alt_key, track_win_key,
  };
  
 -/// Win key on its own opens our Start. Runs on its own thread so a busy bar can never stall the system keyboard.
@@ -564,61 +569,73 @@ index a6d1047b994b09daa413e7a81ee431d2713f7d04..1496d866a06d8d5be1a8fdcce6084514
          // the settings window waits for the new screenshot hotkey
          if down0 && settings::record_key(k.vkCode) {
 diff --git a/plugins/topbar/src/run/hook_shortcuts.rs b/plugins/topbar/src/run/hook_shortcuts.rs
-index 497aebfa6d951ca4c1925d7ab80382593dddf031..bf33141447a2fe489b1081e665d71102d6c44ec9 100644
+index df77fe162e386eb8958d5e168c6b94aaafc07afd..5225ade403dfd44f8af12301e288976395335587 100644
 --- a/plugins/topbar/src/run/hook_shortcuts.rs
 +++ b/plugins/topbar/src/run/hook_shortcuts.rs
-@@ -183,7 +183,7 @@ pub(super) unsafe fn handle_shortcuts(k: &KBDLLHOOKSTRUCT, down0: bool) -> bool
-                         ShellHook::Files => { crate::shared::spawn(|| unsafe { open_files_shortcut(); }); }
-                         // Show desktop: the shortcut alone may be primary-only (setting read on each press)
-                         ShellHook::Desktop => { crate::shared::spawn(winrust_common::desktop::toggle_shortcut); }
--                        ShellHook::Settings => { crate::shared::spawn(|| winrust_common::settings::open("ms-settings:")); }
+@@ -210,7 +210,7 @@ pub(super) unsafe fn handle_shortcuts(k: &KBDLLHOOKSTRUCT, down0: bool) -> bool
+                             PostMessageW(BAR.load(Relaxed) as HWND, HIDE_FLYOUTS, 0, 0);
+                             crate::shared::spawn(winrust_common::desktop::toggle_shortcut);
+                         }
+-                        ShellHook::Settings => { crate::shared::spawn(|| winrust_common::settings::open_shortcut("ms-settings:")); }
 +                        ShellHook::Settings => { crate::shared::spawn(|| { let _ = winrust_common::launch::program("ms-settings:"); }); }
                          ShellHook::Terminal => { crate::shared::spawn(|| unsafe { open_terminal(); }); }
                      }
                  }
 diff --git a/plugins/topbar/src/second/wnd.rs b/plugins/topbar/src/second/wnd.rs
-index 708515ecd150161cb09f33d0f4e42e56d5bc0d53..ce21da53a434f0c3625ad4b78ca411bf21b9fd43 100644
+index f19d3a4f72aa9cefde8d3011341f088b55b0ae8f..a5ee9366c8d4833c69b5dcf4c24874df40d1a7a9 100644
 --- a/plugins/topbar/src/second/wnd.rs
 +++ b/plugins/topbar/src/second/wnd.rs
-@@ -39,9 +39,8 @@ pub(super) unsafe fn wins_here(hwnd: HWND, i: i32) -> Vec<HWND> {
+@@ -47,11 +47,10 @@ pub(super) unsafe fn wins_here(hwnd: HWND, i: i32) -> Vec<HWND> {
  pub(super) unsafe fn press_button(hwnd: HWND, i: i32, msg: u32, wp: WPARAM) {
      match i {
          NONE if msg == WM_LBUTTONDOWN => if fly::any_open() { fly::close(); },
+-        LANG | WIFI_I | VOL_I | BAT_I => vertical::system_click(hwnd, i, msg == WM_LBUTTONDOWN, msg == WM_MBUTTONDOWN),
 -        CLOCK if msg == WM_LBUTTONDOWN => panel(hwnd, fly::Kind::Cal),
-+        0 | VOL_I | WIFI_I | BAT_I | DEV_I | CLOCK => crate::click(i, msg == WM_LBUTTONDOWN, msg == WM_MBUTTONDOWN),
-         CHEV if msg == WM_LBUTTONDOWN => choose(hwnd),
+-        CHEV if msg == WM_LBUTTONDOWN => choose(hwnd),
++        LANG => vertical::system_click(hwnd, i, msg == WM_LBUTTONDOWN, msg == WM_MBUTTONDOWN),
+         SEARCH if msg == WM_LBUTTONDOWN => search::open(hwnd),
 -        0 if msg == WM_LBUTTONDOWN => if !crate::start_program::open_chosen() { panel(hwnd, fly::Kind::Start) },
++        0 | VOL_I | WIFI_I | BAT_I | DEV_I | CLOCK => crate::click(i, msg == WM_LBUTTONDOWN, msg == WM_MBUTTONDOWN),
++        CHEV if msg == WM_LBUTTONDOWN => choose(hwnd),
          1.. => {
              if msg == WM_LBUTTONDOWN && fly::any_open() { fly::close(); }
              if msg == WM_MBUTTONDOWN && crate::opt(crate::Opt::MidNew) == 2 { return; }
-@@ -112,8 +111,7 @@ unsafe fn right_click(hwnd: HWND, x: i32, y: i32) {
+@@ -122,9 +121,8 @@ unsafe fn right_click(hwnd: HWND, x: i32, y: i32) {
      match h {
          NONE => fly::context_menu(cx),
          CHEV => return choose(hwnd),
+-        LANG | WIFI_I | VOL_I | BAT_I => return vertical::system_click(hwnd, h, false, false),
 -        CLOCK => clock_menu(cx),
 -        0 => start_menu(cx),
++        LANG => return vertical::system_click(hwnd, h, false, false),
 +        0 | VOL_I | WIFI_I | BAT_I | DEV_I | CLOCK => return crate::click(h,false,false),
          i if i > 0 => return app_menu_on(hwnd, i, Some((cx, hwnd, top))),
-         _ => return, // a tray icon: its own menu comes from the icon itself on WM_RBUTTONUP
+         _ => return, // Search has none, as on the primary bar; a tray icon's own menu comes from the icon itself on WM_RBUTTONUP
      }
 diff --git a/plugins/topbar/src/settings/rows_bar.rs b/plugins/topbar/src/settings/rows_bar.rs
-index 855f767637fffa2bb93fddc76ab38a5eec37bf86..e0b268cf6fbed482e01406b8f85baf16f6efc521 100644
+index 699563466d9f0a6c49d737a5d1ee47388bd3a39b..a28d9829452ddceb72417567de7d6f8c34afa6a5 100644
 --- a/plugins/topbar/src/settings/rows_bar.rs
 +++ b/plugins/topbar/src/settings/rows_bar.rs
-@@ -169,7 +169,6 @@ pub(super) unsafe fn buttons_rows() -> Vec<Row> {
+@@ -167,9 +167,8 @@ pub(super) unsafe fn buttons_rows() -> Vec<Row> {
+         (1, t!("Проценты (%)", "Percent (%)", ar: "النسبة المئوية (%)", zh: "百分比 (%)", tw: "百分比 (%)", es: "Porcentaje (%)", ja: "パーセント (%)", pt: "Porcentagem (%)", uk: "Відсотки (%)", fr: "Pourcentage (%)", de: "Prozent (%)", tr: "Yüzde (%)", pl: "Procent (%)").to_string()),
+         (2, t!("График", "Graph", ar: "رسم بياني", ja: "グラフ", pt: "Gráfico", zh: "波形", es: "Gráfico", tw: "圖表", uk: "Графік", fr: "Graphique", de: "Diagramm", tr: "Grafik", pl: "Wykres").to_string()),
      ];
-     let align = [(false, t!("По центру, как в Windows 11", "Centered, like Windows 11", ar: "في المنتصف، مثل Windows 11", ja: "中央 (Windows 11 風)", pt: "No centro, como no Windows 11", zh: "居中，如同 Windows 11", es: "Al centro (Windows 11)", de: "Zentriert wie in Windows 11", fr: "Centré, comme dans Windows 11", tr: "Windows 11 gibi ortada", tw: "置中，如同 Windows 11", ko: "가운데 정렬 (Windows 11 방식)", uk: "По центру, як у Windows 11").to_string()), (true, t!("Слева, как в Windows 10", "On the left, like Windows 10", ar: "على اليسار، مثل Windows 10", ja: "左 (Windows 10 風)", pt: "À esquerda, como no Windows 10", zh: "靠左，如同 Windows 10", es: "A la izquierda (Windows 10)", de: "Links wie in Windows 10", fr: "À gauche, comme dans Windows 10", tr: "Windows 10 gibi solda", tw: "靠左，如同 Windows 10", ko: "왼쪽 정렬 (Windows 10 방식)", uk: "Ліворуч, як у Windows 10").to_string())];
-     let start = [(false, t!("Вместе с кнопками программ", "With the app buttons", ar: "مع أزرار التطبيقات", ja: "アプリのボタンと一緒", pt: "Junto com os botões dos aplicativos", zh: "与应用按钮在一起", es: "Junto a los botones de las apps", de: "Zusammen mit den App-Schaltflächen", fr: "Avec les boutons des applications", tr: "Uygulama düğmeleriyle birlikte", tw: "與應用程式按鈕在一起", ko: "앱 버튼과 함께 배치", uk: "Разом із кнопками програм").to_string()), (true, t!("Отдельно, в самом углу", "On its own, in the corner", ar: "وحده، في الزاوية", ja: "単独で隅に配置", pt: "Sozinho, no canto", zh: "单独放在角落", es: "Aparte, en la esquina", de: "Für sich, in der Ecke", fr: "À part, dans le coin", tr: "Köşede tek başına", tw: "獨立放在角落", ko: "모서리에 따로 배치", uk: "Окремо, у самому кутку").to_string())];
+-    let align = [(false, t!("По центру, как в Windows 11", "Centered, like Windows 11", ar: "في المنتصف، مثل Windows 11", ja: "中央 (Windows 11 風)", pt: "No centro, como no Windows 11", zh: "居中，如同 Windows 11", es: "Al centro (Windows 11)", de: "Zentriert wie in Windows 11", fr: "Centré, comme dans Windows 11", tr: "Windows 11 gibi ortada", tw: "置中，如同 Windows 11", ko: "가운데 정렬 (Windows 11 방식)", uk: "По центру, як у Windows 11", pl: "Wyśrodkowane, jak w Windows 11").to_string()), (true, t!("Слева, как в Windows 10", "On the left, like Windows 10", ar: "على اليسار، مثل Windows 10", ja: "左 (Windows 10 風)", pt: "À esquerda, como no Windows 10", zh: "靠左，如同 Windows 10", es: "A la izquierda (Windows 10)", de: "Links wie in Windows 10", fr: "À gauche, comme dans Windows 10", tr: "Windows 10 gibi solda", tw: "靠左，如同 Windows 10", ko: "왼쪽 정렬 (Windows 10 방식)", uk: "Ліворуч, як у Windows 10", pl: "Po lewej, jak w Windows 10").to_string())];
+-    let start = [(false, t!("Вместе с кнопками программ", "With the app buttons", ar: "مع أزرار التطبيقات", ja: "アプリのボタンと一緒", pt: "Junto com os botões dos aplicativos", zh: "与应用按钮在一起", es: "Junto a los botones de las apps", de: "Zusammen mit den App-Schaltflächen", fr: "Avec les boutons des applications", tr: "Uygulama düğmeleriyle birlikte", tw: "與應用程式按鈕在一起", ko: "앱 버튼과 함께 배치", uk: "Разом із кнопками програм", pl: "Z przyciskami aplikacji").to_string()), (true, t!("Отдельно, в самом углу", "On its own, in the corner", ar: "وحده، في الزاوية", ja: "単独で隅に配置", pt: "Sozinho, no canto", zh: "单独放在角落", es: "Aparte, en la esquina", de: "Für sich, in der Ecke", fr: "À part, dans le coin", tr: "Köşede tek başına", tw: "獨立放在角落", ko: "모서리에 따로 배치", uk: "Окремо, у самому кутку", pl: "Osobno, w narożniku").to_string())];
 -    let program = crate::start_program::chosen();
++    let align = [(false, t!("По центру, как в Windows 11", "Centered, like Windows 11", ar: "في المنتصف، مثل Windows 11", ja: "中央 (Windows 11 風)", pt: "No centro, como no Windows 11", zh: "居中，如同 Windows 11", es: "Al centro (Windows 11)", de: "Zentriert wie in Windows 11", fr: "Centré, comme dans Windows 11", tr: "Windows 11 gibi ortada", tw: "置中，如同 Windows 11", ko: "가운데 정렬 (Windows 11 방식)", uk: "По центру, як у Windows 11").to_string()), (true, t!("Слева, как в Windows 10", "On the left, like Windows 10", ar: "على اليسار، مثل Windows 10", ja: "左 (Windows 10 風)", pt: "À esquerda, como no Windows 10", zh: "靠左，如同 Windows 10", es: "A la izquierda (Windows 10)", de: "Links wie in Windows 10", fr: "À gauche, comme dans Windows 10", tr: "Windows 10 gibi solda", tw: "靠左，如同 Windows 10", ko: "왼쪽 정렬 (Windows 10 방식)", uk: "Ліворуч, як у Windows 10").to_string())];
++    let start = [(false, t!("Вместе с кнопками программ", "With the app buttons", ar: "مع أزرار التطبيقات", ja: "アプリのボタンと一緒", pt: "Junto com os botões dos aplicativos", zh: "与应用按钮在一起", es: "Junto a los botones de las apps", de: "Zusammen mit den App-Schaltflächen", fr: "Avec les boutons des applications", tr: "Uygulama düğmeleriyle birlikte", tw: "與應用程式按鈕在一起", ko: "앱 버튼과 함께 배치", uk: "Разом із кнопками програм").to_string()), (true, t!("Отдельно, в самом углу", "On its own, in the corner", ar: "وحده، في الزاوية", ja: "単独で隅に配置", pt: "Sozinho, no canto", zh: "单独放在角落", es: "Aparte, en la esquina", de: "Für sich, in der Ecke", fr: "À part, dans le coin", tr: "Köşede tek başına", tw: "獨立放在角落", ko: "모서리에 따로 배치", uk: "Окремо, у самому кутку").to_string())];
      let mut rows = vec![
-         head(t!("Где стоят", "Where they sit", ar: "مكانها", ja: "配置", pt: "Onde ficam", zh: "位置", es: "Dónde van", de: "Wo sie stehen", fr: "Leur position", tr: "Nerede dursunlar?", tw: "位置", ko: "배치", uk: "Де розташовані")),
-         choice(t!("Кнопки программ", "App buttons", ar: "أزرار التطبيقات", ja: "アプリのボタン", pt: "Botões dos aplicativos", zh: "应用按钮", es: "Botones de las apps", de: "App-Schaltflächen", fr: "Boutons des applications", tr: "Uygulama düğmeleri", tw: "應用程式按鈕", ko: "앱 버튼", uk: "Кнопки програм"), &align, st::align_left(), |on| {
-@@ -254,18 +253,6 @@ pub(super) unsafe fn buttons_rows() -> Vec<Row> {
+         head(t!("Где стоят", "Where they sit", ar: "مكانها", ja: "配置", pt: "Onde ficam", zh: "位置", es: "Dónde van", de: "Position", fr: "Leur position", tr: "Nerede dursunlar?", tw: "位置", ko: "배치", uk: "Де розташовані", pl: "Gdzie się znajdują")),
+         choice(t!("Кнопки программ", "App buttons", ar: "أزرار التطبيقات", ja: "アプリのボタン", pt: "Botões dos aplicativos", zh: "应用按钮", es: "Botones de las apps", de: "App-Schaltflächen", fr: "Boutons des applications", tr: "Uygulama düğmeleri", tw: "應用程式按鈕", ko: "앱 버튼", uk: "Кнопки програм", pl: "Przyciski aplikacji"), &align, st::align_left(), |on| {
+@@ -253,22 +252,10 @@ pub(super) unsafe fn buttons_rows() -> Vec<Row> {
+         toggle(t!("Шестерёнка", "Settings gear", ar: "ترس الإعدادات", ja: "設定の歯車", pt: "Engrenagem", zh: "设置齿轮", es: "Engranaje de configuración", de: "Zahnrad für Einstellungen", fr: "Engrenage des paramètres", tr: "Ayar dişlisi", tw: "設定齒輪圖示", ko: "설정 톱니바퀴", uk: "Шестірня", pl: "Koło zębate ustawień"), crate::opt(Opt::NoGear) == 0, tb(|| flip(Opt::NoGear))).hint(t!("эти настройки есть и по ПКМ на панели", "also on right-click on the bar", ar: "أيضًا عند النقر الأيمن على الشريط", ja: "バーの右クリックでも開けます", pt: "também no botão direito da barra", zh: "右键任务栏也可打开", es: "también con clic derecho en la barra", de: "auch per Rechtsklick auf die Leiste", fr: "également par clic droit sur la barre", tr: "çubuğun sağ tık menüsünde de var", tw: "在工作列上按右鍵也可開啟", ko: "작업 표시줄을 우클릭해도 열 수 있습니다", uk: "ці налаштування також є по ПКМ на панелі", pl: "także pod prawym przyciskiem na pasku")),
+         toggle(t!("Корзина на панели", "Recycle Bin button", ar: "زر سلة المحذوفات", ja: "ごみ箱ボタン", pt: "Botão da Lixeira", zh: "回收站按钮", es: "Botón de la Papelera", de: "Papierkorb-Schaltfläche", fr: "Bouton Corbeille", tr: "Geri Dönüşüm Kutusu düğmesi", tw: "資源回收筒按鈕", ko: "휴지통 버튼", uk: "Кошик на панелі", pl: "Przycisk Kosza"), crate::opt(Opt::RecycleBin) != 0, tb(|| flip(Opt::RecycleBin))),
          // the hide list is a text file: one exe name or icon GUID per line (#1214)
-         Row::new(t!("Скрытые значки трея (текстовый файл)", "Hidden tray icons (text file)", ar: "أيقونات علبة النظام المخفية (ملف نصي)", ja: "非表示にするトレイ アイコン (テキスト ファイル)", pt: "Ícones da bandeja ocultos (arquivo de texto)", zh: "隐藏的托盘图标（文本文件）", es: "Iconos de bandeja ocultos (archivo de texto)", de: "Ausgeblendete Taskleistensymbole (Textdatei)", fr: "Icônes de la barre masquées (fichier texte)", tr: "Gizlenen tray simgeleri (metin dosyası)", tw: "隱藏的通知列圖示 (文字檔)", ko: "숨길 트레이 아이콘 (텍스트 파일)", uk: "Приховані значки трея (текстовий файл)"), Kind::Action, |_| edit_hide_file()).hint(t!("по одному имени программы или GUID на строку", "one exe name or GUID per line", ar: "اسم exe واحد أو GUID في كل سطر", ja: "行ごとに 1 つの exe 名または GUID", pt: "um nome exe ou GUID por linha", zh: "每行一个程序名或 GUID", es: "un nombre exe o GUID por línea", de: "ein exe-Name oder eine GUID pro Zeile", fr: "un nom exe ou un GUID par ligne", tr: "satır başına bir exe adı veya GUID", tw: "每行一個程式名稱或 GUID", ko: "줄마다 exe 이름 또는 GUID 하나", uk: "по одній назві exe або GUID на рядок")),
-         head(t!("Параметры", "Settings", ar: "الإعدادات", ja: "設定", pt: "Configurações", zh: "设置", es: "Configuración", de: "Einstellungen", fr: "Paramètres", tw: "設定", uk: "Параметри")),
--        choice(t!("Пуск и клавиша Win открывают", "Start and the Win key open", ar: "قائمة ابدأ ومفتاح Win يفتحان", ja: "スタートと Win キーで開くもの", pt: "Iniciar e a tecla Win abrem", zh: "“开始”按钮和 Win 键打开", es: "Inicio y la tecla Win abren", de: "Start und die Win-Taste öffnen", fr: "Démarrer et la touche Win ouvrent", tr: "Başlat ve Win tuşu şunu açar", tw: "「開始」按鈕和 Win 鍵開啟", ko: "시작 버튼과 Win 키로 열기", uk: "Пуск і клавіша Win відкривають"),
--            &[(false, t!("Пуск WinRust", "WinRust's Start", ar: "قائمة ابدأ في WinRust", ja: "WinRust のスタート", pt: "Iniciar do WinRust", zh: "WinRust 开始菜单", es: "Inicio de WinRust", de: "WinRust-Start", fr: "Démarrer de WinRust", tr: "WinRust Başlat", tw: "WinRust 開始功能表", ko: "WinRust 시작 메뉴", uk: "Пуск WinRust").to_string()), (true, t!("Другая программа…", "Another program…", ar: "برنامج آخر…", ja: "別のプログラム…", pt: "Outro programa…", zh: "其他程序…", es: "Otro programa…", de: "Anderes Programm…", fr: "Un autre programme…", tr: "Başka bir program…", tw: "其他程式…", ko: "다른 프로그램…", uk: "Інша програма…").to_string())],
+-        Row::new(t!("Скрытые значки трея (текстовый файл)", "Hidden tray icons (text file)", ar: "أيقونات علبة النظام المخفية (ملف نصي)", ja: "非表示にするトレイ アイコン (テキスト ファイル)", pt: "Ícones da bandeja ocultos (arquivo de texto)", zh: "隐藏的托盘图标（文本文件）", es: "Iconos de bandeja ocultos (archivo de texto)", de: "Ausgeblendete Infobereichsymbole (Textdatei)", fr: "Icônes de la barre masquées (fichier texte)", tr: "Gizlenen tray simgeleri (metin dosyası)", tw: "隱藏的通知列圖示 (文字檔)", ko: "숨길 트레이 아이콘 (텍스트 파일)", uk: "Приховані значки трея (текстовий файл)", pl: "Ukryte ikony zasobnika (plik tekstowy)"), Kind::Action, |_| edit_hide_file()).hint(t!("по одному имени программы или GUID на строку", "one exe name or GUID per line", ar: "اسم exe واحد أو GUID في كل سطر", ja: "行ごとに 1 つの exe 名または GUID", pt: "um nome exe ou GUID por linha", zh: "每行一个程序名或 GUID", es: "un nombre exe o GUID por línea", de: "ein exe-Name oder eine GUID pro Zeile", fr: "un nom exe ou un GUID par ligne", tr: "satır başına bir exe adı veya GUID", tw: "每行一個程式名稱或 GUID", ko: "줄마다 exe 이름 또는 GUID 하나", uk: "по одній назві exe або GUID на рядок", pl: "jedna nazwa exe lub GUID w wierszu")),
+-        head(t!("Параметры", "Settings", ar: "الإعدادات", ja: "設定", pt: "Configurações", zh: "设置", es: "Configuración", de: "Einstellungen", fr: "Paramètres", tw: "設定", uk: "Параметри", pl: "Ustawienia")),
+-        choice(t!("Пуск и клавиша Win открывают", "Start and the Win key open", ar: "قائمة ابدأ ومفتاح Win يفتحان", ja: "スタートと Win キーで開くもの", pt: "Iniciar e a tecla Win abrem", zh: "“开始”按钮和 Win 键打开", es: "Inicio y la tecla Win abren", de: "Start und die Win-Taste öffnen", fr: "Démarrer et la touche Win ouvrent", tr: "Başlat ve Win tuşu şunu açar", tw: "「開始」按鈕和 Win 鍵開啟", ko: "시작 버튼과 Win 키로 열기", uk: "Пуск і клавіша Win відкривають", pl: "Start i klawisz Win otwierają"),
+-            &[(false, t!("Пуск WinRust", "WinRust's Start", ar: "قائمة ابدأ في WinRust", ja: "WinRust のスタート", pt: "Iniciar do WinRust", zh: "WinRust 开始菜单", es: "Inicio de WinRust", de: "WinRust-Start", fr: "Démarrer de WinRust", tr: "WinRust Başlat", tw: "WinRust 開始功能表", ko: "WinRust 시작 메뉴", uk: "Пуск WinRust", pl: "Start WinRust").to_string()), (true, t!("Другая программа…", "Another program…", ar: "برنامج آخر…", ja: "別のプログラム…", pt: "Outro programa…", zh: "其他程序…", es: "Otro programa…", de: "Anderes Programm…", fr: "Un autre programme…", tr: "Başka bir program…", tw: "其他程式…", ko: "다른 프로그램…", uk: "Інша програма…", pl: "Inny program…").to_string())],
 -            program.is_some(), |other| {
 -                if !other {
 -                    crate::set_opt(Opt::StartProgram, 0);
@@ -626,9 +643,15 @@ index 855f767637fffa2bb93fddc76ab38a5eec37bf86..e0b268cf6fbed482e01406b8f85baf16
 -                    crate::start_program::choose(&exe);
 -                }
 -            }).hint(program.map(|(exe, args)| format!("{exe} {args}")).unwrap_or_default()),
--        choice(t!("Win+I открывает", "Win+I opens", ar: "Win+I يفتح", ja: "Win+I で開くもの", pt: "Win+I abre", zh: "Win+I 打开", es: "Win+I abre", de: "Win+I öffnet", fr: "Win+I ouvre", tw: "按下 Win+I 時開啟", uk: "Win+I відкриває"),
--            &[(false, t!("Параметры WinRust", "WinRust Settings", ar: "إعدادات WinRust", tw: "WinRust 設定", uk: "Параметри WinRust", es: "Configuración de WinRust", fr: "Paramètres de WinRust", de: "WinRust-Einstellungen", tr: "WinRust Ayarları").to_string()), (true, t!("Параметры Windows", "Windows Settings", ar: "إعدادات Windows", ja: "Windows の設定", pt: "Configurações do Windows", zh: "Windows 设置", es: "Configuración de Windows", de: "Windows-Einstellungen", fr: "Paramètres Windows", tw: "Windows 設定", uk: "Параметри Windows").to_string())],
+-        choice(t!("Win+I открывает", "Win+I opens", ar: "Win+I يفتح", ja: "Win+I で開くもの", pt: "Win+I abre", zh: "Win+I 打开", es: "Win+I abre", de: "Win+I öffnet", fr: "Win+I ouvre", tw: "按下 Win+I 時開啟", uk: "Win+I відкриває", pl: "Win+I otwiera"),
+-            &[(false, t!("Параметры WinRust", "WinRust Settings", ar: "إعدادات WinRust", tw: "WinRust 設定", uk: "Параметри WinRust", es: "Configuración de WinRust", fr: "Paramètres de WinRust", de: "WinRust-Einstellungen", tr: "WinRust Ayarları", pl: "Ustawienia WinRust").to_string()), (true, t!("Параметры Windows", "Windows Settings", ar: "إعدادات Windows", ja: "Windows の設定", pt: "Configurações do Windows", zh: "Windows 设置", es: "Configuración de Windows", de: "Windows-Einstellungen", fr: "Paramètres Windows", tw: "Windows 設定", uk: "Параметри Windows", pl: "Ustawienia systemu Windows").to_string())],
 -            winrust_common::settings::native(), winrust_common::settings::set_native),
-         choice(t!("Сочетание Win+D (рабочий стол)", "Show desktop shortcut (Win+D)", ar: "اختصار إظهار سطح المكتب (Win+D)", ja: "デスクトップの表示ショートカット (Win+D)", pt: "Atalho Mostrar área de trabalho (Win+D)", zh: "显示桌面快捷键 (Win+D)", cs: "Zkratka Zobrazit plochu (Win+D)", es: "Atajo Mostrar escritorio (Win+D)", de: "Tastenkürzel Desktop anzeigen (Win+D)", fr: "Raccourci Afficher le bureau (Win+D)", tr: "Masaüstünü göster kısayolu (Win+D)", tw: "顯示桌面快速鍵 (Win+D)", ko: "바탕 화면 보기 단축키 (Win+D)", uk: "Сполучення Win+D (робочий стіл)"),
-             &[(false, t!("Все мониторы", "All monitors", ar: "كل الشاشات", ja: "すべてのモニター", pt: "Todos os monitores", zh: "所有显示器", cs: "Všechny monitory", es: "Todos los monitores", de: "Alle Monitore", fr: "Tous les écrans", tr: "Tüm monitörler", tw: "所有顯示器", ko: "모든 모니터", uk: "Усі монітори").to_string()), (true, t!("Только основной монитор", "Primary monitor only", ar: "الشاشة الأساسية فقط", ja: "メイン モニターのみ", pt: "Apenas o monitor principal", zh: "仅主显示器", cs: "Jen hlavní monitor", es: "Solo el monitor principal", de: "Nur Hauptmonitor", fr: "Écran principal uniquement", tr: "Yalnızca ana monitör", tw: "僅主要顯示器", ko: "주 모니터만", uk: "Лише основний монітор").to_string())],
+-        choice(t!("Сочетание Win+D (рабочий стол)", "Show desktop shortcut (Win+D)", ar: "اختصار إظهار سطح المكتب (Win+D)", ja: "デスクトップの表示ショートカット (Win+D)", pt: "Atalho Mostrar área de trabalho (Win+D)", zh: "显示桌面快捷键 (Win+D)", cs: "Zkratka Zobrazit plochu (Win+D)", es: "Atajo Mostrar escritorio (Win+D)", de: "Tastenkürzel Desktop anzeigen (Win+D)", fr: "Raccourci Afficher le bureau (Win+D)", tr: "Masaüstünü göster kısayolu (Win+D)", tw: "顯示桌面快速鍵 (Win+D)", ko: "바탕 화면 보기 단축키 (Win+D)", uk: "Сполучення Win+D (робочий стіл)", pl: "Skrót pokazywania pulpitu (Win+D)"),
+-            &[(false, t!("Все мониторы", "All monitors", ar: "كل الشاشات", ja: "すべてのモニター", pt: "Todos os monitores", zh: "所有显示器", cs: "Všechny monitory", es: "Todos los monitores", de: "Alle Monitore", fr: "Tous les écrans", tr: "Tüm monitörler", tw: "所有顯示器", ko: "모든 모니터", uk: "Усі монітори", pl: "Wszystkie monitory").to_string()), (true, t!("Только основной монитор", "Primary monitor only", ar: "الشاشة الأساسية فقط", ja: "メイン モニターのみ", pt: "Apenas o monitor principal", zh: "仅主显示器", cs: "Jen hlavní monitor", es: "Solo el monitor principal", de: "Nur Hauptmonitor", fr: "Écran principal uniquement", tr: "Yalnızca ana monitör", tw: "僅主要顯示器", ko: "주 모니터만", uk: "Лише основний монітор", pl: "Tylko główny monitor").to_string())],
++        Row::new(t!("Скрытые значки трея (текстовый файл)", "Hidden tray icons (text file)", ar: "أيقونات علبة النظام المخفية (ملف نصي)", ja: "非表示にするトレイ アイコン (テキスト ファイル)", pt: "Ícones da bandeja ocultos (arquivo de texto)", zh: "隐藏的托盘图标（文本文件）", es: "Iconos de bandeja ocultos (archivo de texto)", de: "Ausgeblendete Taskleistensymbole (Textdatei)", fr: "Icônes de la barre masquées (fichier texte)", tr: "Gizlenen tray simgeleri (metin dosyası)", tw: "隱藏的通知列圖示 (文字檔)", ko: "숨길 트레이 아이콘 (텍스트 파일)", uk: "Приховані значки трея (текстовий файл)"), Kind::Action, |_| edit_hide_file()).hint(t!("по одному имени программы или GUID на строку", "one exe name or GUID per line", ar: "اسم exe واحد أو GUID في كل سطر", ja: "行ごとに 1 つの exe 名または GUID", pt: "um nome exe ou GUID por linha", zh: "每行一个程序名或 GUID", es: "un nombre exe o GUID por línea", de: "ein exe-Name oder eine GUID pro Zeile", fr: "un nom exe ou un GUID par ligne", tr: "satır başına bir exe adı veya GUID", tw: "每行一個程式名稱或 GUID", ko: "줄마다 exe 이름 또는 GUID 하나", uk: "по одній назві exe або GUID на рядок")),
++        head(t!("Параметры", "Settings", ar: "الإعدادات", ja: "設定", pt: "Configurações", zh: "设置", es: "Configuración", de: "Einstellungen", fr: "Paramètres", tw: "設定", uk: "Параметри")),
++        choice(t!("Сочетание Win+D (рабочий стол)", "Show desktop shortcut (Win+D)", ar: "اختصار إظهار سطح المكتب (Win+D)", ja: "デスクトップの表示ショートカット (Win+D)", pt: "Atalho Mostrar área de trabalho (Win+D)", zh: "显示桌面快捷键 (Win+D)", cs: "Zkratka Zobrazit plochu (Win+D)", es: "Atajo Mostrar escritorio (Win+D)", de: "Tastenkürzel Desktop anzeigen (Win+D)", fr: "Raccourci Afficher le bureau (Win+D)", tr: "Masaüstünü göster kısayolu (Win+D)", tw: "顯示桌面快速鍵 (Win+D)", ko: "바탕 화면 보기 단축키 (Win+D)", uk: "Сполучення Win+D (робочий стіл)"),
++            &[(false, t!("Все мониторы", "All monitors", ar: "كل الشاشات", ja: "すべてのモニター", pt: "Todos os monitores", zh: "所有显示器", cs: "Všechny monitory", es: "Todos los monitores", de: "Alle Monitore", fr: "Tous les écrans", tr: "Tüm monitörler", tw: "所有顯示器", ko: "모든 모니터", uk: "Усі монітори").to_string()), (true, t!("Только основной монитор", "Primary monitor only", ar: "الشاشة الأساسية فقط", ja: "メイン モニターのみ", pt: "Apenas o monitor principal", zh: "仅主显示器", cs: "Jen hlavní monitor", es: "Solo el monitor principal", de: "Nur Hauptmonitor", fr: "Écran principal uniquement", tr: "Yalnızca ana monitör", tw: "僅主要顯示器", ko: "주 모니터만", uk: "Лише основний монітор").to_string())],
              winrust_common::desktop::primary_only(), winrust_common::desktop::set_primary_only),
+         head(t!("Виджеты", "Widgets", ar: "الأدوات المصغّرة", ja: "ウィジェット", pt: "Widgets", zh: "小组件", es: "Widgets", tr: "Araçlar", tw: "小工具", ko: "위젯", uk: "Віджети", fr: "Widgets", de: "Widgets", tr: "Pencere öğeleri", pl: "Widżety")),
+         choice(t!("Загрузка процессора", "Processor load", ar: "حِمل المعالج", ja: "CPU 使用率", pt: "Uso do processador", zh: "处理器占用", es: "Carga del procesador", de: "Prozessorauslastung", fr: "Charge du processeur", tr: "İşlemci yükü", tw: "處理器使用率", ko: "CPU 사용량", uk: "Завантаження процесора", pl: "Obciążenie procesora"), &cpu, crate::opt(Opt::CpuWidget), |v| {

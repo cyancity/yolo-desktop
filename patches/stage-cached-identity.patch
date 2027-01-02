@@ -1,8 +1,8 @@
 diff --git a/stage_mgr_go/internal/app/app.go b/stage_mgr_go/internal/app/app.go
-index b31f759bb85a420ed6a013beccdacb3e3fa29ecf..3dae4b13c8e8b65cb3012e8d80623bcc529f4445 100644
+index be1f2029a91a164ab1cdef96658f091dfbf9a33a..7a9a74199b4a01b6df04485809a75b3661e26ae1 100644
 --- a/stage_mgr_go/internal/app/app.go
 +++ b/stage_mgr_go/internal/app/app.go
-@@ -655,7 +655,7 @@ func (a *App) parkOn(d *display, w catalog.Window) bool {
+@@ -709,7 +709,7 @@ func (a *App) parkOn(d *display, w catalog.Window) bool {
  	if winapi.MonitorFromRect(winapi.WindowRect(w.HWND)) != d.mon.Handle {
  		return false
  	}
@@ -11,27 +11,6 @@ index b31f759bb85a420ed6a013beccdacb3e3fa29ecf..3dae4b13c8e8b65cb3012e8d80623bcc
  }
  
  type pendingPark struct {
-diff --git a/stage_mgr_go/internal/app/autohide.go b/stage_mgr_go/internal/app/autohide.go
-index dbe81c5d027fa171ba9f5e29f7949696bb077b68..293a4f073ded30a670e537d0c728a72f6715ac68 100644
---- a/stage_mgr_go/internal/app/autohide.go
-+++ b/stage_mgr_go/internal/app/autohide.go
-@@ -36,7 +36,15 @@ func (a *App) hidesSidebar(h winapi.HWND) bool {
- 		return false
- 	}
- 	pid, _ := winapi.ProcessID(h)
--	if exe := winapi.ProcessPath(pid); exe != "" && a.settings.Companion(exe) {
-+	// Location events fire throughout a resize. A listed app already
-+	// has an identity for this HWND and process.
-+	exe := ""
-+	if w, ok := a.listed(h); ok && w.HostPID == pid && w.PID == pid {
-+		exe = w.Exe
-+	} else {
-+		exe = winapi.ProcessPath(pid)
-+	}
-+	if exe != "" && a.settings.Companion(exe) {
- 		return true
- 	}
- 	full := winapi.MonitorInfo(winapi.MonitorFromWindow(h)).Monitor
 diff --git a/stage_mgr_go/internal/app/handoff_test.go b/stage_mgr_go/internal/app/handoff_test.go
 new file mode 100644
 index 0000000000000000000000000000000000000000..876224e9c6036a72b2bad887da4470da05a48c1f
@@ -127,7 +106,7 @@ index 0000000000000000000000000000000000000000..e27ed310d07727065bf3e2d1bf7a91d7
 +	}
 +}
 diff --git a/stage_mgr_go/internal/parking/parking.go b/stage_mgr_go/internal/parking/parking.go
-index 5a5c5efc7a85a38b11ee42a2dcdf87da3661bf3f..afddd56c64ff14ac7c329d409014513b61f75002 100644
+index 3a301a28d0e726e82562ad01c7f6765de0959be0..8ecce2df5826354d3eb4a08b493ca63ee7fc7352 100644
 --- a/stage_mgr_go/internal/parking/parking.go
 +++ b/stage_mgr_go/internal/parking/parking.go
 @@ -61,6 +61,7 @@ const (
@@ -138,7 +117,7 @@ index 5a5c5efc7a85a38b11ee42a2dcdf87da3661bf3f..afddd56c64ff14ac7c329d409014513b
  	pid         uint32       // owner process of this HWND, including ApplicationFrameHost
  	Home        winapi.Rect  // the window rectangle it had on the desktop
  	Spot        winapi.Point // where it waits
-@@ -151,7 +152,12 @@ func (s *Service) Home(h winapi.HWND) (winapi.Rect, bool) {
+@@ -155,7 +156,12 @@ func (s *Service) Home(h winapi.HWND) (winapi.Rect, bool) {
  }
  
  // Park moves a window, and the dialogs it owns, off the desktop.
@@ -152,7 +131,7 @@ index 5a5c5efc7a85a38b11ee42a2dcdf87da3661bf3f..afddd56c64ff14ac7c329d409014513b
  	if s.closed {
  		s.logf("park %x %q refused: quitting", h, winapi.Title(h))
  		return false
-@@ -160,7 +166,7 @@ func (s *Service) Park(h winapi.HWND) bool {
+@@ -164,7 +170,7 @@ func (s *Service) Park(h winapi.HWND) bool {
  		return false
  	}
  	from := winapi.WindowRect(h)
@@ -161,7 +140,7 @@ index 5a5c5efc7a85a38b11ee42a2dcdf87da3661bf3f..afddd56c64ff14ac7c329d409014513b
  		return false
  	}
  	// The windows it owns, the shadow some apps draw it in among them, wait
-@@ -179,7 +185,7 @@ func (s *Service) Park(h winapi.HWND) bool {
+@@ -183,7 +189,7 @@ func (s *Service) Park(h winapi.HWND) bool {
  		}
  		for _, o := range catalog.OwnedWindows(h) {
  			if !s.IsParked(o) {
@@ -170,7 +149,7 @@ index 5a5c5efc7a85a38b11ee42a2dcdf87da3661bf3f..afddd56c64ff14ac7c329d409014513b
  			}
  		}
  	}
-@@ -495,7 +501,7 @@ func (s *Service) Rehome(h winapi.HWND, home winapi.Rect) {
+@@ -536,7 +542,7 @@ func (s *Service) Rehome(h winapi.HWND, home winapi.Rect) {
  			// One home for a peek goes to its new spot as it is
  			// lowered.
  			if !s.lifted[w] {
@@ -179,7 +158,7 @@ index 5a5c5efc7a85a38b11ee42a2dcdf87da3661bf3f..afddd56c64ff14ac7c329d409014513b
  			}
  		}
  		s.parked[w] = q
-@@ -525,7 +531,7 @@ func (s *Service) Lift(h winapi.HWND) {
+@@ -566,7 +572,7 @@ func (s *Service) Lift(h winapi.HWND) {
  func (s *Service) Lower() {
  	for w := range s.lifted {
  		if p, ok := s.parked[w]; ok {
@@ -188,7 +167,7 @@ index 5a5c5efc7a85a38b11ee42a2dcdf87da3661bf3f..afddd56c64ff14ac7c329d409014513b
  			p.At = time.Now()
  			s.parked[w] = p
  		}
-@@ -599,7 +605,7 @@ func (s *Service) CorrectMaximized(h winapi.HWND) bool {
+@@ -654,7 +660,7 @@ func (s *Service) CorrectMaximized(h winapi.HWND) bool {
  	}
  	if p.retriedZoom {
  		pid, _ := winapi.ProcessID(h)
@@ -197,7 +176,7 @@ index 5a5c5efc7a85a38b11ee42a2dcdf87da3661bf3f..afddd56c64ff14ac7c329d409014513b
  			catalog.RootOwner(winapi.Foreground()) == h {
  			return false
  		}
-@@ -652,9 +658,9 @@ func (s *Service) CollectEscaped() []winapi.HWND {
+@@ -707,9 +713,9 @@ func (s *Service) CollectEscaped() []winapi.HWND {
  			// An app may adjust its bounds again after the initial move.
  			// Retry only while it is still parked and partly visible.
  			if !p.retriedEdge && winapi.OnAnyMonitor(r) && winapi.IsWindowVisible(h) &&
@@ -209,7 +188,7 @@ index 5a5c5efc7a85a38b11ee42a2dcdf87da3661bf3f..afddd56c64ff14ac7c329d409014513b
  					p.At = time.Now()
  					s.parked[h] = p
  					continue
-@@ -836,7 +842,7 @@ func prefersMinimizePark(class, exe string) bool {
+@@ -931,7 +937,7 @@ func prefersMinimizePark(class, exe string) bool {
  
  // parkOne moves a window to the spot place picks for it from where it is,
  // to come back to the home place picks.
@@ -218,7 +197,7 @@ index 5a5c5efc7a85a38b11ee42a2dcdf87da3661bf3f..afddd56c64ff14ac7c329d409014513b
  	if !winapi.IsWindow(h) || winapi.IsIconic(h) {
  		s.logf("park %x %q refused: minimized or gone", h, winapi.Title(h))
  		return false
-@@ -850,21 +856,22 @@ func (s *Service) parkOne(h, owner winapi.HWND, place func(r winapi.Rect) (home
+@@ -945,21 +951,22 @@ func (s *Service) parkOne(h, owner winapi.HWND, place func(r winapi.Rect) (home
  	}
  	home, spot := place(r)
  	pid, _ := winapi.ProcessID(h)
@@ -246,7 +225,7 @@ index 5a5c5efc7a85a38b11ee42a2dcdf87da3661bf3f..afddd56c64ff14ac7c329d409014513b
  	s.logf("park %x %q from %v home %v spot %v owner %x", h, winapi.Title(h), r, home, spot, owner)
  	return true
  }
-@@ -899,12 +906,11 @@ func spotFor(home winapi.Rect) winapi.Point {
+@@ -994,12 +1001,11 @@ func spotFor(home winapi.Rect) winapi.Point {
  // QQ Music clamps WM_WINDOWPOSCHANGING to leave 100 pixels visible.
  // Skip that message only for its off-screen moves. Returning to the stage
  // must still let the app negotiate its normal bounds.
@@ -261,7 +240,7 @@ index 5a5c5efc7a85a38b11ee42a2dcdf87da3661bf3f..afddd56c64ff14ac7c329d409014513b
  }
  
  func musicParkFlags(exe string) uint32 {
-@@ -915,8 +921,8 @@ func musicParkFlags(exe string) uint32 {
+@@ -1010,8 +1016,8 @@ func musicParkFlags(exe string) uint32 {
  }
  
  // move takes a window to p, keeping its place in the z-order.

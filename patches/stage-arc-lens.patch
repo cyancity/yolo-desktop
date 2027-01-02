@@ -1,0 +1,43 @@
+diff --git a/stage_mgr_go/internal/app/flights.go b/stage_mgr_go/internal/app/flights.go
+index 2b1805f8f510a8f6e2cc65239cfba7edbff777d1..177756c998bfed1feccecec26c07b8e79a626ac8 100644
+--- a/stage_mgr_go/internal/app/flights.go
++++ b/stage_mgr_go/internal/app/flights.go
+@@ -356,7 +356,11 @@ func newTrip(list []flight, span time.Duration, now time.Time) *trip {
+ 		if fl.fadeOut {
+ 			fl.to = coast(fl.from, fl.vel, t.span)
+ 		} else if !fl.turned {
+-			fl.vel = fl.depthLaunch(launch(fl.from, fl.to, t.span))
++			fl.vel = launch(fl.from, fl.to, t.span)
++			// The upstream arc owns horizontal position and scale together.
++			// Retain the custom depth on the vertical axis and tilt only.
++			depth := fl.depthLaunch(fl.vel)
++			fl.vel.y, fl.vel.tilt = depth.y+(depth.h-fl.vel.h)/2, depth.tilt
+ 			_, v := fl.arc.off(fl.arc.from, fl.arc.vel)
+ 			fl.vel.x += v
+ 		}
+diff --git a/stage_mgr_go/internal/app/layout.go b/stage_mgr_go/internal/app/layout.go
+index 1ea232a4b2943dfadbe5b5628a0e0762530ef464..d94f235333a5de3662ae237981bed60c75cfd386 100644
+--- a/stage_mgr_go/internal/app/layout.go
++++ b/stage_mgr_go/internal/app/layout.go
+@@ -18,7 +18,7 @@ import (
+ // card peek out toward the stage.
+ const (
+ 	stripPadLeft    = 18
+-	stripPadRight   = 12 // a turned card shows narrower than its place, which adds to this; a flat one still has room to grow under the pointer and shake
++	stripPadRight   = 22 // Keep the hover shadow and room to grow.
+ 	stripMargin     = 28
+ 	minCardScale    = 0.46
+ 	tiltStep        = 4 // degrees a resting card turns for each step of the tilt setting: the default 6 turns it 24°
+diff --git a/stage_mgr_go/internal/app/lens.go b/stage_mgr_go/internal/app/lens.go
+index 48208b3dbe4132797a5edc58fb7ec5d84fd44688..b4de27fc0cbefd685b8b2f417cf6681c9ad291bb 100644
+--- a/stage_mgr_go/internal/app/lens.go
++++ b/stage_mgr_go/internal/app/lens.go
+@@ -5,7 +5,7 @@ import "math"
+ // Anchor at the outside edge. Reserve six DIPs for the shadow on a wide strip.
+ func lensTargets(dy, w, h float32, live, active bool) (float32, float32) {
+ 	if live {
+-		return 1 + min(float32(.135), float32(stripPadRight-6)/max(w, 1)), 0
++		return min(float32(cardHoverLift), 1+float32(stripPadRight-6)/max(w, 1)), 0
+ 	}
+ 	if !active || h <= 0 {
+ 		return 1, 0

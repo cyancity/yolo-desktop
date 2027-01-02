@@ -8,8 +8,8 @@ $work=Join-Path $env:TEMP ("YD-"+[guid]::NewGuid().ToString('N'))
 New-Item $work -ItemType Directory|Out-Null
 $bin=Join-Path $work 'bin'
 New-Item $bin -ItemType Directory|Out-Null
-$rust='b2ee254914cfebaad4c1947e008626592fca28b8'
-$stage='1ca7f1e665728026d4c52f05a26423ccfad47080'
+$rust='4ff03850167daf2408a3c9e5fb5c513812ba3102'
+$stage='7005311df5cbde4b1f385b868d7f37fbc04c1932'
 if($Latest){
  $rust=(Invoke-RestMethod https://api.github.com/repos/HuhDept/WinRust/releases/latest).tag_name
  $stage=(Invoke-RestMethod https://api.github.com/repos/e1roy/stage-manager-for-windows/releases/latest).tag_name
@@ -37,8 +37,8 @@ function New-PatchedSource($source,$ref,$folder,$patches,$expected){
  }finally{Pop-Location}
 }
 $series=Get-ChildItem "$repo/patches/winrust-main/*.patch" | Sort-Object Name
-New-PatchedSource $WinSource $rust "$work/rust" $series '9f00e9a2217a518bb159249fe6ba91c566b822c6'
-New-PatchedSource $StageSource $stage "$work/stage" @(Get-Item "$repo/patches/stage.patch","$repo/patches/stage-dialog-repaint.patch","$repo/patches/stage-qqmusic-edge.patch","$repo/patches/stage-browser-background.patch","$repo/patches/stage-browser-fallback.patch","$repo/patches/stage-depth.patch","$repo/patches/stage-restore-display.patch","$repo/patches/stage-primary-display.patch","$repo/patches/stage-fast-monitor-check.patch","$repo/patches/stage-explorer-filter.patch","$repo/patches/stage-dock-harmony.patch","$repo/patches/stage-cached-identity.patch") '77fd643800f6e5e6fc6b068f8bc6e7dd9a82c8a1'
+New-PatchedSource $WinSource $rust "$work/rust" $series 'e2a4d07ca5d1947b25a1421e6b78e3fb27c34982'
+New-PatchedSource $StageSource $stage "$work/stage" @(Get-Item "$repo/patches/stage.patch","$repo/patches/stage-dialog-repaint.patch","$repo/patches/stage-qqmusic-edge.patch","$repo/patches/stage-browser-background.patch","$repo/patches/stage-browser-fallback.patch","$repo/patches/stage-depth.patch","$repo/patches/stage-restore-display.patch","$repo/patches/stage-primary-display.patch","$repo/patches/stage-fast-monitor-check.patch","$repo/patches/stage-explorer-filter.patch","$repo/patches/stage-dock-harmony.patch","$repo/patches/stage-cached-identity.patch","$repo/patches/stage-arc-lens.patch","$repo/patches/stage-manual-drop.patch") 'a616dd25faca0b149c4f0c0421423fd3fd57a4ec'
 & "$repo/tests/Check-NativeShell.ps1" -SourceRoot "$work/rust"
 if($CheckOnly){return}
 Push-Location "$work/rust"

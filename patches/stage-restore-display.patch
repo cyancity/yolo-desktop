@@ -1,8 +1,8 @@
 diff --git a/stage_mgr_go/internal/app/app.go b/stage_mgr_go/internal/app/app.go
-index e517b271774d55d5edcb8ae5dad74271e6f8542b..a15a82622f624a2a6bf15c7224380d2fb066c971 100644
+index f8e6bdb02a32046ba10c748f246366ab0c9c3232..ad337c8b79a2f5bcf5f953f70eca24e573af8c3c 100644
 --- a/stage_mgr_go/internal/app/app.go
 +++ b/stage_mgr_go/internal/app/app.go
-@@ -302,6 +302,7 @@ func Start(o Options) *App {
+@@ -323,6 +323,7 @@ func Start(o Options) *App {
  	// Windows a crashed run left off the desktop come back first.
  	logToFile(o.DataDir)
  	a.park.Logf = debugf
@@ -10,7 +10,7 @@ index e517b271774d55d5edcb8ae5dad74271e6f8542b..a15a82622f624a2a6bf15c7224380d2f
  	a.park.Recover()
  	watchMainThread(o.DataDir)
  	a.setUpTray()
-@@ -623,6 +624,45 @@ func (a *App) displaysChanged() {
+@@ -677,6 +678,45 @@ func (a *App) displaysChanged() {
  	a.refresh()
  }
  
@@ -56,7 +56,7 @@ index e517b271774d55d5edcb8ae5dad74271e6f8542b..a15a82622f624a2a6bf15c7224380d2f
  // initStage puts on each display's stage the app the user is in, or the
  // front-most app showing there, and parks the others.
  func (a *App) initStage() {
-@@ -630,6 +670,7 @@ func (a *App) initStage() {
+@@ -684,6 +724,7 @@ func (a *App) initStage() {
  	now := time.Now()
  	fg := catalog.RootOwner(winapi.Foreground())
  	var leaving []winapi.HWND
@@ -64,15 +64,15 @@ index e517b271774d55d5edcb8ae5dad74271e6f8542b..a15a82622f624a2a6bf15c7224380d2f
  	for _, d := range a.displays {
  		if !a.managed(d) {
  			continue
-@@ -658,6 +699,7 @@ func (a *App) initStage() {
+@@ -712,6 +753,7 @@ func (a *App) initStage() {
  				for _, w := range g.windows {
- 					if !a.hidden(w) && !a.exempt(w) {
+ 					if !a.hidden(w) {
  						leaving = append(leaving, w.HWND)
 +						pending = append(pending, pendingPark{d, w})
  					}
  				}
  			}
-@@ -672,9 +714,7 @@ func (a *App) initStage() {
+@@ -726,9 +768,7 @@ func (a *App) initStage() {
  		}
  	}
  	a.media.capture(leaving, false, 1500*time.Millisecond, func() {
@@ -83,15 +83,15 @@ index e517b271774d55d5edcb8ae5dad74271e6f8542b..a15a82622f624a2a6bf15c7224380d2f
  		a.ready = true
  		a.refresh()
  		a.media.capture(rest, false, 5*time.Second, a.redraw)
-@@ -711,6 +751,7 @@ func (a *App) refresh() {
+@@ -767,6 +807,7 @@ func (a *App) refresh() {
  	// used to reset the retry budget on every periodic refresh.
  	a.correctBackground(a.windows)
  	a.reparkEscaped()
 +	a.park.ReleaseUnmanaged()
- 	a.windows = a.cat.Windows()
+ 	a.listWindows()
+ 	a.letFree()
  	if a.recoverMissedSwitch() {
- 		return
-@@ -932,6 +973,7 @@ func (a *App) parkStrays(d *display, groups []*group, now time.Time) {
+@@ -994,6 +1035,7 @@ func (a *App) parkStrays(d *display, groups []*group, now time.Time) {
  		return
  	}
  	var strays []winapi.HWND
@@ -99,15 +99,15 @@ index e517b271774d55d5edcb8ae5dad74271e6f8542b..a15a82622f624a2a6bf15c7224380d2f
  	for _, g := range groups {
  		if d.model.OnStage(g.app) {
  			continue
-@@ -939,6 +981,7 @@ func (a *App) parkStrays(d *display, groups []*group, now time.Time) {
+@@ -1001,6 +1043,7 @@ func (a *App) parkStrays(d *display, groups []*group, now time.Time) {
  		for _, w := range g.windows {
- 			if !a.hidden(w) && !a.exempt(w) && !w.Foreground && now.Sub(a.seen[w.HWND]) > 1500*time.Millisecond {
+ 			if !a.hidden(w) && !w.Foreground && now.Sub(a.seen[w.HWND]) > 1500*time.Millisecond {
  				strays = append(strays, w.HWND)
 +				pending = append(pending, pendingPark{d, w})
  			}
  		}
  	}
-@@ -946,11 +989,7 @@ func (a *App) parkStrays(d *display, groups []*group, now time.Time) {
+@@ -1008,11 +1051,7 @@ func (a *App) parkStrays(d *display, groups []*group, now time.Time) {
  		return
  	}
  	a.media.capture(strays, false, time.Second, func() {
@@ -120,7 +120,7 @@ index e517b271774d55d5edcb8ae5dad74271e6f8542b..a15a82622f624a2a6bf15c7224380d2f
  		a.refreshSoon()
  	})
  }
-@@ -958,7 +997,7 @@ func (a *App) parkStrays(d *display, groups []*group, now time.Time) {
+@@ -1020,15 +1059,15 @@ func (a *App) parkStrays(d *display, groups []*group, now time.Time) {
  // reparkEscaped parks again the windows that came back onto the desktop
  // while their app was off the stage.
  func (a *App) reparkEscaped() {
@@ -129,10 +129,9 @@ index e517b271774d55d5edcb8ae5dad74271e6f8542b..a15a82622f624a2a6bf15c7224380d2f
  	for _, h := range a.park.CollectEscaped() {
  		i := slices.IndexFunc(a.windows, func(w catalog.Window) bool { return w.HWND == h })
  		if i < 0 || h == fg || !a.settings.HideInactive {
-@@ -968,8 +1007,8 @@ func (a *App) reparkEscaped() {
- 		if a.exempt(w) {
  			continue
  		}
+ 		w := a.windows[i]
 -		if d := a.displayOf(w); d != nil && a.managed(d) && !d.model.OnStage(w.App) {
 -			a.park.Park(h)
 +		if d := a.displayByHandle(winapi.MonitorFromRect(winapi.WindowRect(h))); d != nil && a.managed(d) && !d.model.OnStage(w.App) {
@@ -141,10 +140,10 @@ index e517b271774d55d5edcb8ae5dad74271e6f8542b..a15a82622f624a2a6bf15c7224380d2f
  	}
  }
 diff --git a/stage_mgr_go/internal/app/events.go b/stage_mgr_go/internal/app/events.go
-index 0965576f16e2014457f4386a2d29be40e1c3f3ed..6520ed8e92ff5c8322449cf9167c37a658ac7c90 100644
+index 6e9ef13f988c4b8642eecc679d73cd2692284a76..8aeae25b69ab8f7af98a66eb3688eff54f463d87 100644
 --- a/stage_mgr_go/internal/app/events.go
 +++ b/stage_mgr_go/internal/app/events.go
-@@ -676,6 +676,11 @@ func (a *App) settleForeground() {
+@@ -792,6 +792,11 @@ func (a *App) settleForeground() {
  		return
  	}
  	root := catalog.RootOwner(h)
@@ -153,14 +152,14 @@ index 0965576f16e2014457f4386a2d29be40e1c3f3ed..6520ed8e92ff5c8322449cf9167c37a6
 +		a.refreshSoon()
 +		return
 +	}
- 	a.windows = a.cat.Windows()
+ 	a.listWindows()
  	w, ok := a.listed(root)
- 	if !ok {
+ 	if !ok && a.exempt(root) {
 diff --git a/stage_mgr_go/internal/app/overview.go b/stage_mgr_go/internal/app/overview.go
-index 8bf7ea3c44c71a77467144fb9c0c9d2d5b1b05d7..1d3dba38c99119e0dba953e0ed9a2ac566061292 100644
+index c907432b6528ce5608f376b1389d095feb3aabbd..01be4df0b2993cf79f36c3783f7315abd83b435b 100644
 --- a/stage_mgr_go/internal/app/overview.go
 +++ b/stage_mgr_go/internal/app/overview.go
-@@ -514,7 +514,7 @@ func (o *overview) takeOff() {
+@@ -657,7 +657,7 @@ func (o *overview) takeOff() {
  	}
  	for _, t := range o.tiles {
  		if t.parks {
@@ -170,10 +169,10 @@ index 8bf7ea3c44c71a77467144fb9c0c9d2d5b1b05d7..1d3dba38c99119e0dba953e0ed9a2ac5
  	}
  	d.inOverview = true
 diff --git a/stage_mgr_go/internal/app/switch.go b/stage_mgr_go/internal/app/switch.go
-index 3e8b264ea9680dfedeef257b356a4b0078a4a5ae..cf5b44f4c491144f93c5373fecb490c47555d02b 100644
+index f50e76668652b694601d242aa9d586dc99672e34..018bcb71902dfcf74557ca2bac5dd79758928360 100644
 --- a/stage_mgr_go/internal/app/switch.go
 +++ b/stage_mgr_go/internal/app/switch.go
-@@ -265,7 +265,9 @@ func (h *handover) takeOff() {
+@@ -272,7 +272,9 @@ func (h *handover) takeOff() {
  		return
  	}
  	for _, w := range h.departing {
@@ -185,7 +184,7 @@ index 3e8b264ea9680dfedeef257b356a4b0078a4a5ae..cf5b44f4c491144f93c5373fecb490c4
  		if r, ok := h.homes[w.HWND]; ok {
  			h.a.park.Rehome(w.HWND, r)
 diff --git a/stage_mgr_go/internal/catalog/catalog.go b/stage_mgr_go/internal/catalog/catalog.go
-index 25bd1ff0290dead21ef1a584fbb96b0cc8a56f13..da30cd485fbed325d348939f139a803166bb7c2b 100644
+index 09beab9fdcbe5b01de2ed3098d7dfd1249540737..fac2ecfb0ef2a6dea9cc76f1c35b6b69f3aabc35 100644
 --- a/stage_mgr_go/internal/catalog/catalog.go
 +++ b/stage_mgr_go/internal/catalog/catalog.go
 @@ -25,6 +25,7 @@ type Window struct {
@@ -195,16 +194,16 @@ index 25bd1ff0290dead21ef1a584fbb96b0cc8a56f13..da30cd485fbed325d348939f139a8031
 +	HostPID uint32 // process owning HWND, distinct from a hosted UWP app
  	// Rect is the window rectangle, invisible resize borders included,
  	// and Frame the visible frame DWM draws.
- 	Rect, Frame winapi.Rect
-@@ -214,7 +215,7 @@ func (c *Catalog) inspect(h, fg winapi.HWND, floating bool) (Window, bool) {
+ 	// Those of a minimized window are where it goes back to.
+@@ -241,7 +242,7 @@ func (c *Catalog) inspect(h, fg winapi.HWND, floating, iconic bool) (Window, boo
  	if title == "" {
  		return Window{}, false
  	}
--	w := Window{HWND: h, Title: title, Foreground: h == fg}
-+	w := Window{HWND: h, HostPID: pid, Title: title, Foreground: h == fg}
+-	w := Window{HWND: h, Title: title, Foreground: h == fg, Iconic: minimized, Floating: ex&winapi.WsExTopmost != 0}
++	w := Window{HWND: h, HostPID: pid, Title: title, Foreground: h == fg, Iconic: minimized, Floating: ex&winapi.WsExTopmost != 0}
  	if !parkedHome.Empty() {
  		w.Rect, w.Frame = parkedHome, parkedHome
- 	} else {
+ 		w.Iconic = false
 diff --git a/stage_mgr_go/internal/parking/display_test.go b/stage_mgr_go/internal/parking/display_test.go
 new file mode 100644
 index 0000000000000000000000000000000000000000..17641b6bb524178b2b757e233fa06ea00f0122b3
@@ -293,7 +292,7 @@ index 0000000000000000000000000000000000000000..17641b6bb524178b2b757e233fa06ea0
 +	}
 +}
 diff --git a/stage_mgr_go/internal/parking/parking.go b/stage_mgr_go/internal/parking/parking.go
-index 6200910bae7e5818a93b5de03b8beace583bfda5..747df8f8228d9040a0d69a1fb83771848e2567cf 100644
+index e0fbc29abe342f889aeeec88301c0d00353b7961..f42e34674dc7509a48eb32fa756fd23c5ca80c16 100644
 --- a/stage_mgr_go/internal/parking/parking.go
 +++ b/stage_mgr_go/internal/parking/parking.go
 @@ -61,6 +61,7 @@ const (
@@ -314,7 +313,7 @@ index 6200910bae7e5818a93b5de03b8beace583bfda5..747df8f8228d9040a0d69a1fb8377184
  	parked  map[winapi.HWND]parked
  	journal string
  	lifted  map[winapi.HWND]bool // parked windows home for a moment, see Lift
-@@ -156,6 +160,31 @@ func (s *Service) Park(h winapi.HWND) bool {
+@@ -160,6 +164,31 @@ func (s *Service) Park(h winapi.HWND) bool {
  	return true
  }
  
@@ -346,7 +345,7 @@ index 6200910bae7e5818a93b5de03b8beace583bfda5..747df8f8228d9040a0d69a1fb8377184
  // Unpark brings windows and their parked dialogs home, above other
  // windows, the first in front.
  func (s *Service) Unpark(hs ...winapi.HWND) { s.UnparkUnder(0, hs...) }
-@@ -188,7 +217,9 @@ func (s *Service) unpark(h winapi.HWND) bool {
+@@ -202,7 +231,9 @@ func (s *Service) unpark(h winapi.HWND) bool {
  	}
  	homes := s.homes(h)
  	for w, p := range homes {
@@ -356,8 +355,8 @@ index 6200910bae7e5818a93b5de03b8beace583bfda5..747df8f8228d9040a0d69a1fb8377184
 +		}
  		delete(s.parked, w)
  	}
- 	// A dialog opened while its owner was parked was placed next to the
-@@ -410,6 +441,9 @@ func (s *Service) Rehome(h winapi.HWND, home winapi.Rect) {
+ 	home := homes[h]
+@@ -451,6 +482,9 @@ func (s *Service) Rehome(h winapi.HWND, home winapi.Rect) {
  		return
  	}
  	home = onDesktop(home)
@@ -367,7 +366,7 @@ index 6200910bae7e5818a93b5de03b8beace583bfda5..747df8f8228d9040a0d69a1fb8377184
  	dx, dy := home.Left-p.Home.Left, home.Top-p.Home.Top
  	var sx, sy int32
  	if winapi.MonitorFromRect(home) != winapi.MonitorFromRect(p.Home) {
-@@ -764,11 +798,15 @@ func (s *Service) parkOne(h, owner winapi.HWND, place func(r winapi.Rect) (home
+@@ -859,11 +893,15 @@ func (s *Service) parkOne(h, owner winapi.HWND, place func(r winapi.Rect) (home
  		return false
  	}
  	home, spot := place(r)

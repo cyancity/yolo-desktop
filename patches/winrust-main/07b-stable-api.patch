@@ -1,0 +1,112 @@
+diff --git a/plugins/topbar/src/appmenu/mod.rs b/plugins/topbar/src/appmenu/mod.rs
+index 3b5895898bd2e3055c55cb83dbbb301cb2b60cbf..a6f9b184de444a495a304bb07a0137c5e4f73902 100644
+--- a/plugins/topbar/src/appmenu/mod.rs
++++ b/plugins/topbar/src/appmenu/mod.rs
+@@ -219,7 +219,7 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
+                         } else if let Some(id) = store.as_deref() {
+                             pin_store_app(id)
+                         } else {
+-                            pin_exe(&exe, &proc_args(first_pid, &exe))
++                            crate::pins::pin_window(first_pid, &exe)
+                         };
+                         if let Some(new_lnk) = pinned {
+                             pin_in_place(&wins, new_lnk);
+diff --git a/plugins/topbar/src/drop_target/com.rs b/plugins/topbar/src/drop_target/com.rs
+index cdc81a8bac7959806fd93c56acfa4fa1760f2f08..b3d16a3f78fae4c6db3634102170b3e5022e4fab 100644
+--- a/plugins/topbar/src/drop_target/com.rs
++++ b/plugins/topbar/src/drop_target/com.rs
+@@ -88,7 +88,7 @@ impl BarDropT {
+         }
+         match h {
+             NONE => {
+-                files.iter().for_each(|f| pin_exe(f, ""));
++                files.iter().for_each(|f| { pin_exe(f, ""); });
+                 refresh_buttons();
+             }
+             0 => {
+diff --git a/plugins/topbar/src/geometry.rs b/plugins/topbar/src/geometry.rs
+index ff77dfd5cef01b6bf940d345984eedc32ba056e1..0a088a76e110cbda463c4f80a2f1997c0dbca649 100644
+--- a/plugins/topbar/src/geometry.rs
++++ b/plugins/topbar/src/geometry.rs
+@@ -171,7 +171,7 @@ pub(super) fn lang_slot() -> i32 {
+     if opt(Opt::NoLang) != 0 {
+         return 0;
+     }
+-    if dock() && !vert() && (!has_icon() || ime_width()>0) && LANG_LABEL.with_borrow(|s|s.chars().count()==1) { 28 } else { tray_grid::metrics().lang }
++    if dock() && !vert() && LANG_LABEL.with_borrow(|s| s.chars().count() == 1) { 28 } else { tray_grid::metrics().lang }
+ }
+ 
+ /// The network icon's slot, 0 when it is hidden (topbar-no-network.txt).
+diff --git a/plugins/topbar/src/menubar.rs b/plugins/topbar/src/menubar.rs
+index 175c70d8c6aa9b9c1f0c88fe1e21406408522251..6d47984c09103b58d13300728debf18d308ba0b0 100644
+--- a/plugins/topbar/src/menubar.rs
++++ b/plugins/topbar/src/menubar.rs
+@@ -188,7 +188,7 @@ pub(super) unsafe fn draw_bottom_system(dc: HDC, l: &Layout, hot: i32, top: i32,
+     let [_, f_small, f_glyph, f_bold] = bar_fonts();
+     let mid = (top + bot) / 2;
+     let radius = sc(7);
+-    widgets::paint(dc, l.wid.0, top, bot);
++    widgets::paint(dc, l.wid.0, top, bot, paint::bar_alpha());
+ 
+     let (pct, ac) = BAT.get();
+     let (ime_bg, lang_bg, grp) = bottom_system_highlights(l, mid, pct >= 0, top, bot);
+diff --git a/plugins/topbar/src/paint/bar.rs b/plugins/topbar/src/paint/bar.rs
+index a9dfb4afb85bc1234c575d167efe6882760199a2..af5aacf072f8f085f137a8e17730ed002543ac72 100644
+--- a/plugins/topbar/src/paint/bar.rs
++++ b/plugins/topbar/src/paint/bar.rs
+@@ -196,7 +196,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
+         fill(dc, RECT { left: l.apps.0 - sc(2), top, right: l.clock.1, bottom: bot }, mix(pal().bg, 0, 0.06), rad);
+     }
+ 
+-    status_row(dc, cr, &l, hot, top, bot);
++    status_row(dc, cr, &l, hot, top, bot, alpha);
+     // time (semibold) over the date (dimmed); the cell is as wide as the wider line, so both get the same air
+     let cb = cell(l.clock.0, l.clock.1 - l.clock.0);
+     glow(dc, CLOCK, hot == CLOCK || fly::is_open(fly::Kind::Cal) && !fly::month_only(), cb, pal().bg, pal().hover, sc(8));
+@@ -241,7 +241,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
+     EndPaint(hwnd, &ps);
+ }
+ 
+-pub(super) unsafe fn status_row(dc: HDC, cr: RECT, l: &Layout, hot: i32, top: i32, bot: i32) {
++pub(super) unsafe fn status_row(dc: HDC, cr: RECT, l: &Layout, hot: i32, top: i32, bot: i32, alpha: u8) {
+     let [f_txt, _, f_glyph, f_bold] = bar_fonts();
+     let mid = (top + bot) / 2;
+     let cell = |x: i32, w: i32| RECT { left: x, top, right: x + w, bottom: bot };
+@@ -279,7 +279,7 @@ pub(super) unsafe fn status_row(dc: HDC, cr: RECT, l: &Layout, hot: i32, top: i3
+         }
+     });
+ 
+-    widgets::paint(dc, l.wid.0, top, bot);
++    widgets::paint(dc, l.wid.0, top, bot, alpha);
+     argus::place_tray(l.sys.0, l.sys.1, top, bot); // the tray stand-in Argus measures its strip's place from
+     if ime_width() > 0 {
+         let cx = l.sys.0 - ime_width() / 2;
+diff --git a/plugins/topbar/src/paint/mod.rs b/plugins/topbar/src/paint/mod.rs
+index 1d6bdbbc9a63de4c708fabb79bd74a71a1537a3b..b64c250cc01d23f53730c578cfe20ecb2c8a44ff 100644
+--- a/plugins/topbar/src/paint/mod.rs
++++ b/plugins/topbar/src/paint/mod.rs
+@@ -52,5 +52,4 @@ pub(crate) use win7::win7_layer;
+ pub(crate) use icons::parse_mark_colors;
+ #[cfg(test)]
+ pub(crate) use surface::bar_fonts_key;
+-#[cfg(test)]
+ pub(crate) use surface::background;
+diff --git a/plugins/topbar/src/pins/args.rs b/plugins/topbar/src/pins/args.rs
+index 987514f29caf9b8bb89c55482d5efa4ea09fe164..6545dc42b4d7ffc49cafebd83ac903eafac25eaf 100644
+--- a/plugins/topbar/src/pins/args.rs
++++ b/plugins/topbar/src/pins/args.rs
+@@ -10,11 +10,11 @@ fn steam_client(exe: &str, is_file: impl FnOnce(&str) -> bool) -> Option<String>
+     is_file(&client).then_some(client)
+ }
+ 
+-pub(crate) unsafe fn pin_window(pid: u32, exe: &str) {
++pub(crate) unsafe fn pin_window(pid: u32, exe: &str) -> Option<Vec<u16>> {
+     if let Some(client) = steam_client(exe, |p| std::path::Path::new(p).is_file()) {
+-        pin_exe(&client, "");
++        pin_exe(&client, "")
+     } else {
+-        pin_exe(exe, &proc_args(pid, exe));
++        pin_exe(exe, &proc_args(pid, exe))
+     }
+ }
+ 
