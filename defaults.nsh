@@ -1,6 +1,7 @@
 ; Explicit install list. Never recursively package a live profile.
  SetOutPath "$LOCALAPPDATA\YoloDesktop\Bar"
- IfFileExists "$LOCALAPPDATA\YoloDesktop\Bar\topbar-stick.txt" +2 0
+ ; A missing option file can mean Off, not a missing default.
+ StrCmp $BarConfigured "1" barDone
  File "config\Bar\topbar-tray.txt"
  File "config\Bar\topbar-click-preview.txt"
  File "config\Bar\topbar-hide-delay.txt"
@@ -15,6 +16,7 @@
  File "config\Bar\topbar-primary-only.txt"
  File "config\Bar\topbar-stick.txt"
  File "config\Bar\topbar-widget-cpu.txt"
+ barDone:
  SetOutPath "$LOCALAPPDATA\YoloDesktop\Drawer"
  File "config\Drawer\glass.txt"
  IfFileExists "$LOCALAPPDATA\YoloDesktop\Drawer\width.txt" +2 0

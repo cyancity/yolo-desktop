@@ -1,6 +1,6 @@
 Explorer.lnk
 Kettu.lnk
-Chatgpt.lnk
 Herdr.lnk
+Chatgpt.lnk
 Muse.lnk
 ego (lite).lnk

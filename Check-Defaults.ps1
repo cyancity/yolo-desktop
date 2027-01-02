@@ -43,6 +43,11 @@ function Read-Setting([string]$Path,[string]$Name,[bool]$Installed){
   'Bar/topbar-pin-order.txt' {if(($text -split "`n") -match '^(?!(?:[^()\\/:]+|ego \(lite\))\.lnk$)'){throw 'Review pinned app names'}}
   'Bar/topbar-tray.txt' {if(($text -split "`n") -match '^(?![^()\\/:]+\.exe$)'){throw 'Review tray names'}}
  }
+ if($Installed -and $Name -eq 'Bar/topbar-pin-order.txt'){
+  # Compare the order of every shipped shortcut. Never import extra personal pins.
+  $shared=[IO.File]::ReadAllLines((Join-Path $base $Name))
+  $text=(($text -split "`n") | Where-Object {$_ -in $shared}) -join "`n"
+ }
  return $text
 }
 $diff=@(foreach($name in $listed){
@@ -50,6 +55,8 @@ $diff=@(foreach($name in $listed){
  if(!$CompareInstalled){continue}
  $root=if($name.StartsWith('rtaskmgr/')){$RoamingRoot}else{$LocalRoot}
  $file=Join-Path $root $name
+ # WinRust deletes this file when the user toggles the island off.
+ if($name -eq 'Bar/topbar-island.txt' -and $expected -ceq '0' -and !(Test-Path -LiteralPath $file)){continue}
  if(!(Test-Path -LiteralPath $file -PathType Leaf) -or (Read-Setting $file $name $true) -cne $expected){$name}
 })
 if($diff.Count){throw "Review shared defaults before releasing. Differences in $($diff -join ', ')"}

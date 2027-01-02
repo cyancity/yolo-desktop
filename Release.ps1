@@ -14,17 +14,20 @@ try {
  & ./Check-Defaults.ps1 -CompareInstalled
  if(git status --porcelain --untracked-files=all){throw 'Commit reviewed sources first'}
  $sha=git rev-parse HEAD
- $source="YOLO-Desktop-$v-source.zip"
- $artifacts=@('YOLO-Desktop.exe','SHA256SUMS.txt','update.txt',$source)
- git archive --format=zip "--output=$out/$source" HEAD
+ # GitHub generates the source archives from this exact commit.
+ $artifacts=@('YOLO-Desktop.exe','SHA256SUMS.txt','update.txt')
+ if((git remote get-url --push origin) -notin "https://github.com/$repo","https://github.com/$repo.git"){throw 'Unexpected remote'}
+ if((git ls-remote origin refs/heads/main).Split()[0] -cne $sha){throw 'Push reviewed main before signing'}
+ if((Get-Content "$out/SHA256SUMS.txt" -Raw).Trim() -cne "$((Get-FileHash "$out/YOLO-Desktop.exe").Hash)  YOLO-Desktop.exe"){throw 'Checksum file mismatch'}
+ if((Get-Item "$out/YOLO-Desktop.exe").VersionInfo.FileVersion -ne $v){throw 'Installer version mismatch'}
  if($Action -eq 'Prepare'){
   & ./Sign.ps1 -OutDir $out
   $files=$artifacts|ForEach-Object {Join-Path $out $_}
-  gh release create $tag @files -R $repo --draft --target main --title "YOLO Desktop $v" --notes "Windows 11 x64 · $sha"
+  gh release create $tag @files -R $repo --draft --target $sha --title "YOLO Desktop $v" --notes "Windows 11 x64 · $sha"
   return
  }
- $release=gh release view $tag -R $repo --json isDraft,assets,tagName |ConvertFrom-Json
- if(!$release.isDraft -or $release.tagName -cne $tag -or $release.assets.Count -ne $artifacts.Count){throw 'Unexpected draft or assets'}
+ $release=gh release view $tag -R $repo --json isDraft,assets,tagName,targetCommitish |ConvertFrom-Json
+ if($release.targetCommitish -cne $sha -or !$release.isDraft -or $release.tagName -cne $tag -or $release.assets.Count -ne $artifacts.Count){throw 'Unexpected draft or assets'}
  foreach($file in $artifacts){
   $hash=(Get-FileHash "$out/$file").Hash
   $asset=@($release.assets|Where-Object name -CEQ $file)
@@ -43,6 +46,5 @@ try {
  if([version]$latest.TrimStart('v') -ge [version]$v){throw 'Not newer than latest'}
  if((git remote get-url --push origin) -notin "https://github.com/$repo","https://github.com/$repo.git"){throw 'Unexpected remote'}
  if(git ls-remote origin "refs/tags/$tag"){throw 'Tag already exists'}
- git push origin "$($sha):refs/heads/main"
  gh release edit $tag -R $repo --target $sha --draft=false --latest
 }finally{Pop-Location}

@@ -29,6 +29,7 @@ VIAddVersionKey "LegalCopyright" "MIT · YOLO Desktop contributors"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 Var Flags
+Var BarConfigured
 Section -Prepare
  SetShellVarContext current
  StrCpy $INSTDIR "$LOCALAPPDATA\YoloDesktop\app"
@@ -81,6 +82,7 @@ Section "台前调度  /  左侧窗口切换" Stage
 SectionEnd
 Section "DeskFold  /  桌面抽屉和缩放" Drawer
  File "${BIN}\DeskFold.exe"
+ Delete "$INSTDIR\part2.off"
  !insertmacro Flag part2
 SectionEnd
 Section "Rust 任务管理器  /  独立入口" Task
@@ -172,6 +174,12 @@ Function .onInit
  MessageBox MB_OK "请使用 Windows x64" /SD IDOK
  Abort
  ${EndIf}
+ StrCpy $BarConfigured "0"
+ ${If} ${FileExists} "$LOCALAPPDATA\YoloDesktop\app\part0.on"
+ ${OrIf} ${FileExists} "$LOCALAPPDATA\YoloDesktop\Bar\topbar-stick.txt"
+ ${OrIf} ${FileExists} "$LOCALAPPDATA\YoloDesktop\Bar\topbar-pin-order.txt"
+  StrCpy $BarConfigured "1"
+ ${EndIf}
  ReadRegStr $Flags HKCU "${KEY}" "Components"
  StrCmp $Flags "" fresh
  !insertmacro restore ${Bar} 0
@@ -181,6 +189,10 @@ Function .onInit
  !insertmacro restore ${Login} 4
  !insertmacro restore ${Updates} 5
  fresh:
+ ${If} $Flags == ""
+ ${OrIf} ${FileExists} "$LOCALAPPDATA\YoloDesktop\app\part2.off"
+  !insertmacro UnselectSection ${Drawer}
+ ${EndIf}
  IfFileExists "$LOCALAPPDATA\YoloDesktop\WinRust\Island\profile.ini" 0 +2
  SectionSetText ${Lyrics} ""
  Call .onSelChange
